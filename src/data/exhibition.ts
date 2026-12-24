@@ -1,171 +1,262 @@
-import type { AudioMode } from "@/lib/AudioReactiveEngine";
+export interface MontageScene {
+  src: string;
+  durationSec: number;
+  /** Optional CSS filter grading for cinema look */
+  filter?: string;
+  /** Crossfade ms (0 = hard cut on beat drop) */
+  transitionMs?: number;
+  /** Subtle Ken Burns zoom direction */
+  zoom?: "in" | "out";
+  /** Object position override (e.g. framing vertical subjects) */
+  objectPosition?: string;
+}
 
-export interface ExhibitionRoom {
+export interface AlbumAct {
   id: string;
   index: number;
-  numeral: string;
-  shortLabel: string;
-  title: string;
-  subtitle: string;
-  quote: string;
-  curatorialNote: string;
-  trackLabel: string;
-  audioMode: AudioMode;
+  code: string; // "01", "02", ..., "05", "OUTRO"
+  chapterLabel: string; // "01 RUNAWAY", ..., "OUTRO"
+  title: string; // Original track title
+  featuring?: string; // Original featuring credit
+  audioSrc: string;
+  cueStartSeconds: number;
+  /** Duration in seconds when Film Mode auto-advances */
+  filmDurationSeconds: number;
+  /** Optional dark prelude before beat explosion */
+  preludeDurationSeconds?: number;
+  preludeQuote?: string;
+  preludeMode?: "crimson-mist" | "black-acapella";
+  /** Brief intro overlay (e.g. 1.2s title or cover light watermark) */
+  introHoldSeconds?: number;
+  introWatermarkCover?: boolean;
+  /** Visual accent palette */
+  mode: "crimson" | "gold" | "bw-fire" | "outro";
+  /** Fullscreen montage sequence */
+  scenes: MontageScene[];
 }
 
-export interface MuseumArtwork {
-  id: string;
-  plateNumber: string;
-  src: string;
-  title: string;
-  year: string;
-  medium: string;
-  aspect: "square" | "portrait";
-  curatorialNote: string;
-}
+export const REAL_E6_SAMPLE_URL = "/audio/00-runaway-note.mp3";
+export const OFFICIAL_COVER_URL = "/artwork/01-cover-official.jpg";
 
-// Verified from ffmpeg bandpass astats scan on public/audio/04-devil-in-a-new-dress.mp3 (352.5s)
-// Breath dip (-40.6 dB) at 172s, soaring Mike Dean solo sustains from 173s onward
-export const DEVIL_GUITAR_SOLO_SEC = 173;
-
-// Verified on public/audio/01-runaway.mp3 (547.7s)
-export const RUNAWAY_CODA_START_SEC = 375;
-
-export const EXHIBITION_ROOMS: readonly ExhibitionRoom[] = [
+/**
+ * Verified timestamps (probed with ffprobe + ffmpeg RMS bandpass scans):
+ * - 00-runaway-note.mp3: 0.00s..1.36s extracted directly from 01-runaway.mp3 (note 2 attacks at 1.40s)
+ * - 01-runaway.mp3 (547.7s): starts at 0s; drums drop ~36s; vocoder outro clean from 370s (6:10)
+ * - 02-dark-fantasy.mp3 (282.0s): cue at 34s -> ~9.5s Nicki Minaj closing narration -> drop at 43.5s
+ * - 03-power.mp3 (292.1s): starts immediately at 0s (claps & chant)
+ * - 04-devil-in-a-new-dress.mp3 (352.5s): cue at 170s -> Mike Dean guitar solo at 173s -> Rick Ross verse
+ * - 05-lost-in-the-world.mp3 (258.5s): cue at 48s -> 10.0s Bon Iver acapella -> tribal drum slam at 58s
+ */
+export const ALBUM_ACTS: readonly AlbumAct[] = [
   {
     id: "runaway",
     index: 0,
-    numeral: "I",
-    shortLabel: "I · RUNAWAY",
+    code: "01 / 05",
+    chapterLabel: "01 RUNAWAY",
     title: "RUNAWAY",
-    subtitle: "A Confissão & As Bailarinas",
-    quote: "Let's have a toast for the douchebags.",
-    curatorialNote:
-      "Um réquiem em smoking branco. A repetição solitária de Mi6 transforma vaidade em pedido de desculpas público, entre tutus negros e uma mesa de banquete.",
-    trackLabel: "Runaway · 09:08",
-    audioMode: 0,
+    featuring: "feat. Pusha T",
+    audioSrc: "/audio/01-runaway.mp3",
+    cueStartSeconds: 0,
+    filmDurationSeconds: 44,
+    introHoldSeconds: 1.2,
+    mode: "crimson",
+    scenes: [
+      {
+        src: "/media/01a-runaway-ballerinas.mp4",
+        durationSec: 8,
+        filter: "contrast(1.08) saturate(0.95) brightness(0.88)",
+        transitionMs: 600,
+        zoom: "in",
+      },
+      {
+        src: "/media/01b-runaway-mpc.mp4",
+        durationSec: 7.5,
+        filter: "contrast(1.1) saturate(1.06) brightness(0.86)",
+        transitionMs: 500,
+        zoom: "out",
+        objectPosition: "50% 28%",
+      },
+      {
+        src: "/media/01c-runaway-toast.mp4",
+        durationSec: 7.5,
+        filter: "contrast(1.08) saturate(0.96) brightness(0.88)",
+        transitionMs: 500,
+        zoom: "in",
+      },
+    ],
   },
   {
     id: "dark-fantasy",
     index: 1,
-    numeral: "II",
-    shortLabel: "II · DARK FANTASY",
+    code: "02 / 05",
+    chapterLabel: "02 DARK FANTASY",
     title: "DARK FANTASY",
-    subtitle: "A Queda do Céu",
-    quote: "Can we get much higher?",
-    curatorialNote:
-      "No exílio vulcânico do Havaí, o disco nasce como uma fábula de queda e renascimento. A fênix rasga a névoa carmesim antes que o mundo decida se ela é anjo ou presságio.",
-    trackLabel: "Dark Fantasy · 04:42",
-    audioMode: 1,
+    audioSrc: "/audio/02-dark-fantasy.mp3",
+    cueStartSeconds: 34,
+    filmDurationSeconds: 38,
+    preludeDurationSeconds: 9.5,
+    preludeQuote: "Can we get much higher?",
+    preludeMode: "crimson-mist",
+    mode: "crimson",
+    scenes: [
+      {
+        src: "/media/02a-forest-run.mp4",
+        durationSec: 8,
+        filter: "contrast(1.12) saturate(1.12) brightness(0.9)",
+        transitionMs: 0, // bursts out on chorus drop!
+        zoom: "in",
+      },
+      {
+        src: "/media/02b-meteor-phoenix.mp4",
+        durationSec: 7,
+        filter: "contrast(1.14) saturate(1.16) brightness(0.92)",
+        transitionMs: 450,
+        zoom: "in",
+      },
+      {
+        src: "/media/02c-parade-flags.mp4",
+        durationSec: 7.5,
+        filter: "contrast(1.12) saturate(1.22) brightness(0.9)",
+        transitionMs: 450,
+        zoom: "out",
+      },
+    ],
   },
   {
     id: "power",
     index: 2,
-    numeral: "III",
-    shortLabel: "III · POWER",
+    code: "03 / 05",
+    chapterLabel: "03 POWER",
     title: "POWER",
-    subtitle: "O Afresco Vivo",
-    quote: "No one man should have all that power.",
-    curatorialNote:
-      "Inspirado na tapeçaria barroca de Marco Brambilla: mármore, ouro maciço e a Espada de Dâmocles suspensa acima do trono. Cada movimento do olhar altera o tempo do império.",
-    trackLabel: "POWER · 04:52",
-    audioMode: 2,
+    audioSrc: "/audio/03-power.mp3",
+    cueStartSeconds: 0,
+    filmDurationSeconds: 38,
+    mode: "gold",
+    scenes: [
+      {
+        src: "/media/03a-power-fresco.mp4",
+        durationSec: 14,
+        filter: "contrast(1.1) saturate(1.08) brightness(0.9)",
+        transitionMs: 550,
+        zoom: "in",
+      },
+      {
+        src: "/media/03b-power-detail.mp4",
+        durationSec: 6.5,
+        filter: "contrast(1.14) saturate(1.1) brightness(0.92)",
+        transitionMs: 320,
+        zoom: "in",
+        objectPosition: "50% 25%",
+      },
+      {
+        src: "/media/03a-power-fresco.mp4",
+        durationSec: 14,
+        filter: "contrast(1.1) saturate(1.12) brightness(0.92)",
+        transitionMs: 550,
+        zoom: "out",
+      },
+    ],
   },
   {
-    id: "devil",
+    id: "devil-in-a-new-dress",
     index: 3,
-    numeral: "IV",
-    shortLabel: "IV · DEVIL",
+    code: "04 / 05",
+    chapterLabel: "04 DEVIL IN A NEW DRESS",
     title: "DEVIL IN A NEW DRESS",
-    subtitle: "O Banquete & A Parede de Pinturas",
-    quote: "We love Jesus, but she done learned a lot from Satan.",
-    curatorialNote:
-      "Cinco telas em penumbra sob luz de velas. A opulência revela suas rachaduras enquanto a guitarra de Mike Dean ergue o salão em ouro líquido.",
-    trackLabel: "Devil In A New Dress · 05:53",
-    audioMode: 3,
+    featuring: "feat. Rick Ross",
+    audioSrc: "/audio/04-devil-in-a-new-dress.mp3",
+    cueStartSeconds: 170,
+    filmDurationSeconds: 38,
+    introHoldSeconds: 1.2,
+    introWatermarkCover: true,
+    mode: "gold",
+    scenes: [
+      {
+        src: "/media/04a-banquet-night.mp4",
+        durationSec: 8,
+        filter: "contrast(1.1) saturate(1.08) sepia(0.14) brightness(0.86)",
+        transitionMs: 650,
+        zoom: "in",
+      },
+      {
+        src: "/media/04b-fireworks-sky.mp4",
+        durationSec: 7.5,
+        filter: "contrast(1.14) saturate(1.15) sepia(0.12) brightness(0.88)",
+        transitionMs: 500,
+        zoom: "out",
+      },
+      {
+        src: "/media/04c-lights-portrait.mp4",
+        durationSec: 8,
+        filter: "contrast(1.12) saturate(1.12) sepia(0.18) brightness(0.9)",
+        transitionMs: 600,
+        zoom: "in",
+      },
+    ],
   },
   {
-    id: "lost",
+    id: "lost-in-the-world",
     index: 4,
-    numeral: "V",
-    shortLabel: "V · LOST",
+    code: "05 / 05",
+    chapterLabel: "05 LOST IN THE WORLD",
     title: "LOST IN THE WORLD",
-    subtitle: "Ruptura P&B & A Fênix em Chamas",
-    quote: "I'm up in the woods, I'm down on my mind.",
-    curatorialNote:
-      "O veludo carmesim se apaga. Resta apenas arquitetura monocromática, percussão tribal e o último clarão laranja-ouro da fênix subindo contra o céu.",
-    trackLabel: "Lost In The World · 04:19",
-    audioMode: 4,
+    featuring: "feat. Bon Iver",
+    audioSrc: "/audio/05-lost-in-the-world.mp3",
+    cueStartSeconds: 48,
+    filmDurationSeconds: 40,
+    preludeDurationSeconds: 10.0,
+    preludeQuote: "I'm up in the woods, I'm down on my mind...",
+    preludeMode: "black-acapella",
+    mode: "bw-fire",
+    scenes: [
+      {
+        src: "/media/05a-litw-bw.mp4",
+        durationSec: 7.5,
+        filter: "grayscale(1) contrast(1.34) brightness(0.88)",
+        transitionMs: 0, // hard cut on tribal drum slam!
+        zoom: "in",
+      },
+      {
+        src: "/media/05b-phoenix-fire.mp4",
+        durationSec: 6.5,
+        filter: "contrast(1.22) saturate(1.32) brightness(0.84)",
+        transitionMs: 0,
+        zoom: "in",
+      },
+      {
+        src: "/media/05a-litw-bw.mp4",
+        durationSec: 6.5,
+        filter: "grayscale(1) contrast(1.38) brightness(0.84)",
+        transitionMs: 180,
+        zoom: "out",
+      },
+      {
+        src: "/media/05b-phoenix-fire.mp4",
+        durationSec: 6.5,
+        filter: "contrast(1.26) saturate(1.38) brightness(0.88)",
+        transitionMs: 180,
+        zoom: "out",
+      },
+    ],
   },
   {
-    id: "coda",
+    id: "outro",
     index: 5,
-    numeral: "VI",
-    shortLabel: "CODA",
-    title: "CODA",
-    subtitle: "O Vocoder Final & O MPC",
-    quote: "My Beautiful Dark Twisted Fantasy — 2010.",
-    curatorialNote:
-      "O círculo se fecha no outro distorcido de Runaway. Quatro pads silenciosos esperam para recompôr o vocabulário sonoro da obra.",
-    trackLabel: "Runaway (Outro) · 06:15",
-    audioMode: "coda",
-  },
-];
-
-export const MUSEUM_ARTWORKS: readonly MuseumArtwork[] = [
-  {
-    id: "cover-official",
-    plateNumber: "PRANCHA I",
-    src: "/artwork/01-cover-official.jpg",
-    title: "A Pintura Censurada (Capa Oficial)",
-    year: "2010",
-    medium: "Óleo digitalizado sob censura em mosaico, moldura dourada",
-    aspect: "square",
-    curatorialNote:
-      "O paradoxo central de MBDTF: uma obra que nasce simultaneamente exposta e interditada, transformando o pixel de censura em emblema de luxo e escândalo.",
-  },
-  {
-    id: "fresco-crown",
-    plateNumber: "PRANCHA II",
-    src: "/artwork/02-fresco-crown.jpg",
-    title: "Coroa e Espada de Dâmocles",
-    year: "2010",
-    medium: "Estudo de quadro em movimento, óleo e luz chiaroscuro",
-    aspect: "square",
-    curatorialNote:
-      "A simetria religiosa de Brambilla coloca o ícone pop no centro de um juízo final contemporâneo, onde a glória e a ameaça dividem o mesmo eixo vertical.",
-  },
-  {
-    id: "ballerinas-study",
-    plateNumber: "PRANCHA III",
-    src: "/artwork/03-ballerinas-study.jpg",
-    title: "Estudo das Bailarinas em Tutu Negro",
-    year: "2010",
-    medium: "Estampa cinematográfica 4:5, tratamento pictórico",
-    aspect: "portrait",
-    curatorialNote:
-      "Coreografia de graça severa e confissão imperfeita. O branco do piano e do smoking corta o cinza do galpão enquanto o coro de bailarinas orbita o erro.",
-  },
-  {
-    id: "phoenix-banquet",
-    plateNumber: "PRANCHA IV",
-    src: "/artwork/04-phoenix-banquet.jpg",
-    title: "O Banquete da Fênix",
-    year: "2010",
-    medium: "Estudo de cena noturna, óleo quente sobre tela",
-    aspect: "square",
-    curatorialNote:
-      "A excessividade do banquete se volta contra os próprios convidados. Entre velas, plumas e porcelana, o apetite pela fama revela seu traço grotesco.",
-  },
-  {
-    id: "crimson-forest",
-    plateNumber: "PRANCHA V",
-    src: "/artwork/05-crimson-forest.jpg",
-    title: "Fuga na Floresta Carmesim",
-    year: "2010",
-    medium: "Estampa atmosférica 4:5, névoa e pigmento rubi",
-    aspect: "portrait",
-    curatorialNote:
-      "O instante do exílio e da fuga antes do impacto do meteoro. Um vulto solitário atravessa o crepúsculo em busca de um silêncio que o palco não concede.",
+    code: "OUTRO",
+    chapterLabel: "OUTRO",
+    title: "OUTRO · RUNAWAY",
+    audioSrc: "/audio/01-runaway.mp3",
+    cueStartSeconds: 370,
+    filmDurationSeconds: 45,
+    mode: "outro",
+    scenes: [
+      {
+        src: "/media/05b-phoenix-fire.mp4",
+        durationSec: 18,
+        filter: "contrast(1.2) saturate(1.22) brightness(0.68)",
+        transitionMs: 800,
+        zoom: "in",
+      },
+    ],
   },
 ];
