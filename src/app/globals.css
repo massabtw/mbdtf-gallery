@@ -1,0 +1,174 @@
+@import "tailwindcss" source("../");
+
+@theme inline {
+  --font-display: var(--font-cinzel), "Cinzel", Georgia, serif;
+  --font-serif: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
+  --font-meta: var(--font-oswald), "Oswald", sans-serif;
+
+  --color-crimson: #7a0b11;
+  --color-crimson-deep: #4a060a;
+  --color-gold: #d4af37;
+  --color-gold-soft: #e6c96c;
+  --color-ivory: #f2ece1;
+  --color-void: #050404;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #050404;
+    color: #f2ece1;
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-family: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
+  }
+
+  ::selection {
+    background-color: rgba(122, 11, 17, 0.72);
+    color: #f2ece1;
+  }
+}
+
+.font-display {
+  font-family: var(--font-cinzel), "Cinzel", Georgia, serif;
+}
+
+.font-serif-editorial {
+  font-family: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
+}
+
+.font-meta {
+  font-family: var(--font-oswald), "Oswald", sans-serif;
+}
+
+/* Subtle 35mm film grain layer */
+.film-grain-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  opacity: 0.036;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 220px 220px;
+}
+
+/* Multi-layered baroque gilded museum frame */
+.gilded-frame {
+  position: relative;
+  border: 1px solid rgba(212, 175, 55, 0.58);
+  padding: 6px;
+  background: linear-gradient(
+    145deg,
+    rgba(212, 175, 55, 0.34) 0%,
+    rgba(116, 86, 20, 0.24) 24%,
+    rgba(24, 14, 8, 0.92) 52%,
+    rgba(178, 138, 42, 0.28) 78%,
+    rgba(212, 175, 55, 0.44) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgba(242, 236, 225, 0.14),
+    inset 0 0 18px rgba(0, 0, 0, 0.85),
+    0 24px 70px rgba(0, 0, 0, 0.82),
+    0 0 42px rgba(122, 11, 17, 0.22);
+}
+
+.gilded-frame-inner {
+  position: relative;
+  border: 1px solid rgba(212, 175, 55, 0.32);
+  overflow: hidden;
+  background-color: #050404;
+}
+
+.gilded-frame-heavy {
+  position: relative;
+  padding: 14px;
+  border: 1px solid rgba(212, 175, 55, 0.72);
+  background: linear-gradient(
+    135deg,
+    #8f6b1e 0%,
+    #e2be52 16%,
+    #52390b 36%,
+    #1c1108 50%,
+    #705116 66%,
+    #d4af37 86%,
+    #4c340b 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 206, 0.55),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.85),
+    0 32px 110px rgba(0, 0, 0, 0.92),
+    0 0 90px rgba(122, 11, 17, 0.36);
+}
+
+.gilded-frame-heavy::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border: 1px solid rgba(26, 16, 4, 0.82);
+  box-shadow: inset 0 0 0 1px rgba(242, 214, 128, 0.38);
+  pointer-events: none;
+}
+
+/* Borderless museum hairline link */
+.museum-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: transparent;
+  border: 0;
+  padding: 0 0 5px 0;
+  cursor: pointer;
+  transition: color 360ms ease, opacity 360ms ease, letter-spacing 360ms ease;
+}
+
+.museum-link::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 38%;
+  height: 1px;
+  background-color: currentColor;
+  opacity: 0.42;
+  transform: translateX(-50%);
+  transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 360ms ease;
+}
+
+.museum-link:hover::after,
+.museum-link[data-active="true"]::after {
+  width: 100%;
+  opacity: 0.92;
+}
+
+/* Soft velvet vignette */
+.baroque-vignette {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 38%,
+    rgba(5, 4, 4, 0.58) 76%,
+    rgba(5, 4, 4, 0.92) 100%
+  );
+}
+
+@keyframes goldRipple {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.78;
+  }
+  100% {
+    transform: scale(2.85);
+    opacity: 0;
+  }
+}
+
+.animate-gold-ripple {
+  animation: goldRipple 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
