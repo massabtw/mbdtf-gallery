@@ -5,6 +5,8 @@ import { EXHIBITION_ROOMS } from "@/data/exhibition";
 import { audioEngine } from "@/lib/AudioReactiveEngine";
 import type { BackdropSignals } from "./AudioReactiveBackdrop";
 import { RoomRunaway } from "./rooms/RoomRunaway";
+import { RoomDarkFantasy } from "./rooms/RoomDarkFantasy";
+import { RoomPower } from "./rooms/RoomPower";
 
 interface GalleryViewportProps {
   signalsRef: MutableRefObject<BackdropSignals>;
@@ -310,6 +312,14 @@ export function GalleryViewport({
                   isNearby={isNearby}
                   onMeltChange={setMelt}
                   onLockDrag={setInteractionLock}
+                />
+              ) : idx === 1 ? (
+                <RoomDarkFantasy isActive={isActive} isNearby={isNearby} />
+              ) : idx === 2 ? (
+                <RoomPower
+                  isActive={isActive}
+                  isNearby={isNearby}
+                  onFlash={triggerFlash}
                 />
               ) : (
                 <div className="text-center px-8 space-y-3">
