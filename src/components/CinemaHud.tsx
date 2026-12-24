@@ -111,10 +111,10 @@ export function CinemaHud({
         </button>
       </div>
 
-      {/* Track Title Block with Safe Zone (>= 80px above bottom navigation) */}
+      {/* Track Title Block with Safe Zone above bottom navigation */}
       {!isOutro && (
         <div
-          className={`pointer-events-none fixed bottom-24 left-7 md:left-12 right-7 max-w-3xl transition-all duration-700 ${
+          className={`pointer-events-none fixed bottom-28 left-7 md:left-12 right-7 max-w-3xl transition-all duration-700 ${
             visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2"
           }`}
         >
