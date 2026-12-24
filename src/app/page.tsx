@@ -1,17 +1,51 @@
+"use client";
+
+import { useCallback, useRef, useState } from "react";
+import {
+  AudioReactiveBackdrop,
+  type BackdropSignals,
+} from "@/components/AudioReactiveBackdrop";
+import { GalleryViewport } from "@/components/GalleryViewport";
+import { RunawayPrologue } from "@/components/RunawayPrologue";
+
 export default function HomePage() {
+  const [prologueOpen, setPrologueOpen] = useState(true);
+  const [prologueKey, setPrologueKey] = useState(0);
+
+  const signalsRef = useRef<BackdropSignals>({
+    roomProgress: 0,
+    melt: 0,
+    flash: 0,
+  });
+
+  const handleEnterGallery = useCallback(() => {
+    setPrologueOpen(false);
+  }, []);
+
+  const handleRestartPrologue = useCallback(() => {
+    setPrologueKey((k) => k + 1);
+    setPrologueOpen(true);
+  }, []);
+
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-[#050404] flex items-center justify-center">
-      <div className="text-center space-y-4">
-        <p className="font-meta text-[10px] uppercase tracking-[0.38em] text-[#D4AF37]/70">
-          MBDTF · MMX
-        </p>
-        <h1 className="font-display text-3xl md:text-5xl tracking-[0.28em] text-[#D4AF37]">
-          MY BEAUTIFUL DARK TWISTED FANTASY
-        </h1>
-        <p className="font-serif-editorial italic text-lg text-[#F2ECE1]/70">
-          Preparando a exposição barroca audio-reativa.
-        </p>
-      </div>
+    <main className="relative h-screen w-screen overflow-hidden bg-[#050404]">
+      {/* Pure Three.js audio-reactive baroque backdrop */}
+      <AudioReactiveBackdrop signalsRef={signalsRef} />
+
+      {/* Horizontal 5-room exhibition + circular MPC coda */}
+      <GalleryViewport
+        signalsRef={signalsRef}
+        onRestartPrologue={handleRestartPrologue}
+        isPrologueOpen={prologueOpen}
+      />
+
+      {/* Interactive E6 prologue ritual veil */}
+      {prologueOpen && (
+        <RunawayPrologue key={prologueKey} onEnter={handleEnterGallery} />
+      )}
+
+      {/* Fine 35mm organic film grain overlay */}
+      <div aria-hidden="true" className="film-grain-overlay" />
     </main>
   );
 }

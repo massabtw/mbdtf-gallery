@@ -9,6 +9,7 @@ import { RoomDarkFantasy } from "./rooms/RoomDarkFantasy";
 import { RoomPower } from "./rooms/RoomPower";
 import { RoomDevilBanquet } from "./rooms/RoomDevilBanquet";
 import { RoomLostWorld } from "./rooms/RoomLostWorld";
+import { MpcCoda } from "./MpcCoda";
 
 interface GalleryViewportProps {
   signalsRef: MutableRefObject<BackdropSignals>;
@@ -332,17 +333,12 @@ export function GalleryViewport({
                   onEnterCoda={() => navigateTo(5)}
                 />
               ) : (
-                <div className="text-center px-8 space-y-3">
-                  <p className="font-meta text-[10px] font-light uppercase tracking-[0.38em] text-[#D4AF37]/65">
-                    {room.subtitle}
-                  </p>
-                  <h2 className="font-display text-3xl md:text-5xl tracking-[0.26em] text-[#F2ECE1]">
-                    {room.numeral} · {room.title}
-                  </h2>
-                  <p className="font-serif-editorial italic text-lg text-[#F2ECE1]/70">
-                    &ldquo;{room.quote}&rdquo;
-                  </p>
-                </div>
+                <MpcCoda
+                  isActive={isActive}
+                  onPulseFlash={triggerFlash}
+                  onReturnToRoom1={() => navigateTo(0)}
+                  onRestartPrologue={onRestartPrologue}
+                />
               )}
             </section>
           );
@@ -378,9 +374,6 @@ export function GalleryViewport({
         </div>
       </nav>
 
-      {/* Room slots 0..5 will be progressively replaced in stages 8-12 */}
-      {void setInteractionLock}
-      {void triggerFlash}
     </div>
   );
 }

@@ -73,31 +73,31 @@ export function RoomLostWorld({
       </div>
 
       {/* Main composition: stark B&W architecture ruptured by phoenix fire */}
-      <div className="relative z-10 w-full max-w-[1320px] grid grid-cols-1 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] gap-8 lg:gap-12 items-center">
+      <div className="relative z-10 w-full max-w-[1320px] grid grid-cols-1 md:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] gap-6 md:gap-10 lg:gap-12 items-center">
         {/* Left: Monumental kick-reactive typography + monochrome finale echo */}
-        <div className="space-y-6 text-center lg:text-left">
-          <div className="space-y-2.5">
+        <div className="space-y-4 md:space-y-5 text-center md:text-left">
+          <div className="space-y-2">
             <p className="font-meta text-[10px] font-light uppercase tracking-[0.44em] text-[#F5F5F5]/62">
               Ato {room.numeral} · {room.subtitle}
             </p>
             <h2
               ref={titleRef}
-              className="font-display text-4xl sm:text-5xl xl:text-[3.85rem] text-[#F5F5F5] leading-[1.06] origin-center lg:origin-left will-change-transform drop-shadow-[0_10px_32px_rgba(0,0,0,0.95)]"
-              style={{ letterSpacing: "0.2em" }}
+              className="font-display text-3xl sm:text-4xl lg:text-5xl xl:text-[3.7rem] text-[#F5F5F5] leading-[1.08] origin-center md:origin-left will-change-transform drop-shadow-[0_10px_32px_rgba(0,0,0,0.95)]"
+              style={{ letterSpacing: "0.18em" }}
             >
               {room.numeral} · {room.title}
             </h2>
           </div>
 
-          <p className="font-serif-editorial italic text-xl sm:text-2xl text-[#F5F5F5]/86">
+          <p className="font-serif-editorial italic text-lg sm:text-xl md:text-2xl text-[#F5F5F5]/86">
             &ldquo;{room.quote}&rdquo;
           </p>
 
-          <p className="font-serif-editorial text-sm sm:text-base text-[#F5F5F5]/64 leading-relaxed max-w-lg mx-auto lg:mx-0">
+          <p className="font-serif-editorial text-sm sm:text-base text-[#F5F5F5]/64 leading-relaxed max-w-lg mx-auto md:mx-0">
             {room.curatorialNote}
           </p>
 
-          <div className="pt-2 flex items-center justify-center lg:justify-start">
+          <div className="pt-1 flex items-center justify-center md:justify-start">
             <button
               type="button"
               onClick={onEnterCoda}
@@ -108,8 +108,8 @@ export function RoomLostWorld({
           </div>
 
           {/* Monochrome finale echo (05c) */}
-          <div className="hidden sm:block pt-2">
-            <div className="inline-block w-[260px] aspect-[16/9] border border-[#F5F5F5]/22 p-1 bg-[#040404]/75">
+          <div className="hidden sm:block pt-1">
+            <div className="inline-block w-[220px] lg:w-[260px] aspect-[16/9] border border-[#F5F5F5]/22 p-1 bg-[#040404]/75">
               <div className="w-full h-full overflow-hidden">
                 <SmartVideo
                   src="/media/05c-runaway-finale.mp4"
@@ -119,14 +119,14 @@ export function RoomLostWorld({
                 />
               </div>
             </div>
-            <p className="font-meta text-[9px] font-light uppercase tracking-[0.28em] text-[#F5F5F5]/42 mt-2">
+            <p className="font-meta text-[9px] font-light uppercase tracking-[0.28em] text-[#F5F5F5]/42 mt-1.5">
               Eco Final · Prata & Silêncio
             </p>
           </div>
         </div>
 
         {/* Right: Color-isolated Phoenix Fire Rupture (05b) */}
-        <div className="flex flex-col items-center lg:items-end justify-center">
+        <div className="flex flex-col items-center md:items-end justify-center">
           <div
             ref={fireFrameRef}
             className="w-full max-w-[540px] aspect-[16/10] p-1.5 border border-[#F5F5F5]/28 bg-[#060606] transition-shadow duration-200"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   DEVIL_GUITAR_SOLO_SEC,
   EXHIBITION_ROOMS,
@@ -25,23 +26,18 @@ export function RoomDevilBanquet({ isActive, isNearby }: RoomDevilBanquetProps) 
   const goldAuraRef = useRef<HTMLDivElement | null>(null);
 
   const selectedArtwork: MuseumArtwork | null =
-    selectedIndex !== null ? MUSEUM_ARTWORKS[selectedIndex] : null;
+    isActive && selectedIndex !== null ? MUSEUM_ARTWORKS[selectedIndex] : null;
 
-  // Close spotlight modal cleanly if user navigates away from Room IV
+  // Animate WebGL mosaic reveal whenever an artwork is opened (via async RAF so no sync setState in effect)
   useEffect(() => {
-    if (!isActive && selectedIndex !== null) {
-      setSelectedIndex(null);
-      setModalReveal(0);
-    }
+    if (!isActive || selectedIndex === null) return;
+    const raf1 = requestAnimationFrame(() => setModalReveal(0.05));
+    const t = setTimeout(() => setModalReveal(1), 65);
+    return () => {
+      cancelAnimationFrame(raf1);
+      clearTimeout(t);
+    };
   }, [isActive, selectedIndex]);
-
-  // Animate WebGL mosaic reveal when an artwork is opened
-  useEffect(() => {
-    if (selectedIndex === null) return;
-    setModalReveal(0.05);
-    const t = setTimeout(() => setModalReveal(1), 60);
-    return () => clearTimeout(t);
-  }, [selectedIndex]);
 
   // Keyboard navigation inside spotlight modal
   useEffect(() => {
@@ -142,22 +138,22 @@ export function RoomDevilBanquet({ isActive, isNearby }: RoomDevilBanquetProps) 
       </div>
 
       {/* Main Content: Header + 5-Painting Museum Wall */}
-      <div className="relative z-10 w-full max-w-[1320px] flex flex-col items-center justify-center gap-6 md:gap-8">
-        <header className="text-center space-y-2 max-w-3xl">
+      <div className="relative z-10 w-full max-w-[1320px] flex flex-col items-center justify-center gap-4 md:gap-6 lg:gap-8">
+        <header className="text-center space-y-1.5 md:space-y-2 max-w-3xl">
           <p className="font-meta text-[10px] font-light uppercase tracking-[0.42em] text-[#D4AF37]/80">
             Ato {room.numeral} · {room.subtitle}
             {soloActive ? " · Solo de Guitarra" : ""}
           </p>
-          <h2 className="font-display text-3xl sm:text-5xl lg:text-[3.4rem] tracking-[0.22em] text-[#F2ECE1] leading-tight drop-shadow-[0_8px_28px_rgba(0,0,0,0.92)]">
+          <h2 className="font-display text-2xl sm:text-3xl md:text-4xl lg:text-[3.1rem] tracking-[0.2em] text-[#F2ECE1] leading-tight drop-shadow-[0_8px_28px_rgba(0,0,0,0.92)]">
             {room.numeral} · {room.title}
           </h2>
-          <p className="font-serif-editorial italic text-lg sm:text-xl text-[#D4AF37]/92">
+          <p className="font-serif-editorial italic text-base sm:text-lg lg:text-xl text-[#D4AF37]/92">
             &ldquo;{room.quote}&rdquo;
           </p>
         </header>
 
-        {/* Interactive Wall of 5 Framed Artworks */}
-        <div className="w-full grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5 md:gap-6 items-end px-1">
+        {/* Interactive Wall of 5 Framed Artworks (single horizontal elevation on md+) */}
+        <div className="w-full grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 md:gap-4 lg:gap-6 items-end px-1">
           {MUSEUM_ARTWORKS.map((art, idx) => {
             const isPortrait = art.aspect === "portrait";
             return (
@@ -212,89 +208,104 @@ export function RoomDevilBanquet({ isActive, isNearby }: RoomDevilBanquetProps) 
         </p>
       </div>
 
-      {/* Museum Spotlight Overlay (Single WebGL MosaicCanvas context) */}
-      {selectedArtwork && (
-        <div
-          data-modal-open="true"
-          data-no-drag="true"
-          role="dialog"
-          aria-modal="true"
-          aria-label={selectedArtwork.title}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSelectedIndex(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-6 md:p-12 bg-[#050404]/92 backdrop-blur-sm"
-        >
-          <div className="relative w-full max-w-5xl grid grid-cols-1 md:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] gap-8 md:gap-12 items-center">
-            {/* Gilded WebGL Canvas */}
-            <div className="mx-auto w-full max-w-[440px] gilded-frame-heavy">
-              <div
-                className={`relative w-full overflow-hidden border border-[#D4AF37]/35 bg-[#080203] ${
-                  selectedArtwork.aspect === "portrait" ? "aspect-[4/5]" : "aspect-square"
-                }`}
-              >
-                <MosaicCanvas
-                  key={selectedArtwork.id}
-                  imageSrc={selectedArtwork.src}
-                  reveal={modalReveal}
-                  goldGlow={soloActive ? 0.95 : 0.35}
-                />
+      {/* Museum Spotlight Overlay via Portal (renders cleanly above viewport transform & chrome) */}
+      {selectedArtwork &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            data-modal-open="true"
+            data-no-drag="true"
+            role="dialog"
+            aria-modal="true"
+            aria-label={selectedArtwork.title}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setSelectedIndex(null);
+            }}
+            className="fixed inset-0 z-[70] flex items-center justify-center p-6 md:p-12 bg-[#050404]/92 backdrop-blur-sm"
+            style={{
+              background:
+                "radial-gradient(ellipse 68% 66% at 38% 50%, rgba(122,11,17,0.22) 0%, rgba(5,4,4,0.94) 68%)",
+            }}
+          >
+            <div className="relative w-full max-w-5xl grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-8 md:gap-12 items-center">
+              {/* Gilded WebGL Canvas with crisp fallback underlay */}
+              <div className="mx-auto w-full max-w-[400px] lg:max-w-[440px] gilded-frame-heavy">
+                <div
+                  className={`relative w-full overflow-hidden border border-[#D4AF37]/35 bg-[#080203] ${
+                    selectedArtwork.aspect === "portrait" ? "aspect-[4/5]" : "aspect-square"
+                  }`}
+                >
+                  <img
+                    src={selectedArtwork.src}
+                    alt=""
+                    aria-hidden="true"
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
+                  <div className="relative z-10 w-full h-full">
+                    <MosaicCanvas
+                      key={selectedArtwork.id}
+                      imageSrc={selectedArtwork.src}
+                      reveal={modalReveal}
+                      goldGlow={soloActive ? 0.95 : 0.42}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Museum Curatorial Placard */}
+              <div className="space-y-5 text-left max-w-md mx-auto md:mx-0">
+                <div className="space-y-1.5">
+                  <p className="font-meta text-[10px] font-light uppercase tracking-[0.38em] text-[#D4AF37]/80">
+                    {selectedArtwork.plateNumber} · {selectedArtwork.year}
+                  </p>
+                  <h3 className="font-display text-2xl sm:text-3xl tracking-[0.16em] text-[#F2ECE1] leading-snug">
+                    {selectedArtwork.title}
+                  </h3>
+                  <p className="font-serif-editorial italic text-sm text-[#D4AF37]/82">
+                    {selectedArtwork.medium}
+                  </p>
+                </div>
+
+                <div className="h-px w-14 bg-[#D4AF37]/45" />
+
+                <p className="font-serif-editorial text-base sm:text-lg text-[#F2ECE1]/82 leading-relaxed">
+                  {selectedArtwork.curatorialNote}
+                </p>
+
+                <div className="flex flex-wrap items-center gap-6 pt-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedIndex((prev) =>
+                        prev === null ? 0 : (prev - 1 + MUSEUM_ARTWORKS.length) % MUSEUM_ARTWORKS.length
+                      )
+                    }
+                    className="museum-link font-meta text-[10px] font-light uppercase tracking-[0.28em] text-[#F2ECE1]/65 hover:text-[#D4AF37]"
+                  >
+                    ← Anterior
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedIndex((prev) => (prev === null ? 0 : (prev + 1) % MUSEUM_ARTWORKS.length))
+                    }
+                    className="museum-link font-meta text-[10px] font-light uppercase tracking-[0.28em] text-[#F2ECE1]/65 hover:text-[#D4AF37]"
+                  >
+                    Próxima →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIndex(null)}
+                    className="museum-link font-meta text-[10px] font-light uppercase tracking-[0.28em] text-[#D4AF37] hover:text-[#F2DC8A] ml-auto"
+                  >
+                    Fechar obra
+                  </button>
+                </div>
               </div>
             </div>
-
-            {/* Museum Curatorial Placard */}
-            <div className="space-y-5 text-left max-w-md mx-auto md:mx-0">
-              <div className="space-y-1.5">
-                <p className="font-meta text-[10px] font-light uppercase tracking-[0.38em] text-[#D4AF37]/80">
-                  {selectedArtwork.plateNumber} · {selectedArtwork.year}
-                </p>
-                <h3 className="font-display text-2xl sm:text-3xl tracking-[0.16em] text-[#F2ECE1] leading-snug">
-                  {selectedArtwork.title}
-                </h3>
-                <p className="font-serif-editorial italic text-sm text-[#D4AF37]/82">
-                  {selectedArtwork.medium}
-                </p>
-              </div>
-
-              <div className="h-px w-14 bg-[#D4AF37]/45" />
-
-              <p className="font-serif-editorial text-base sm:text-lg text-[#F2ECE1]/82 leading-relaxed">
-                {selectedArtwork.curatorialNote}
-              </p>
-
-              <div className="flex flex-wrap items-center gap-6 pt-3">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedIndex((prev) =>
-                      prev === null ? 0 : (prev - 1 + MUSEUM_ARTWORKS.length) % MUSEUM_ARTWORKS.length
-                    )
-                  }
-                  className="museum-link font-meta text-[10px] font-light uppercase tracking-[0.28em] text-[#F2ECE1]/65 hover:text-[#D4AF37]"
-                >
-                  ← Anterior
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedIndex((prev) => (prev === null ? 0 : (prev + 1) % MUSEUM_ARTWORKS.length))
-                  }
-                  className="museum-link font-meta text-[10px] font-light uppercase tracking-[0.28em] text-[#F2ECE1]/65 hover:text-[#D4AF37]"
-                >
-                  Próxima →
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedIndex(null)}
-                  className="museum-link font-meta text-[10px] font-light uppercase tracking-[0.28em] text-[#D4AF37] hover:text-[#F2DC8A] ml-auto"
-                >
-                  Fechar obra
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
