@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { EXHIBITION_ROOMS } from "@/data/exhibition";
 import { audioEngine } from "@/lib/AudioReactiveEngine";
 import type { BackdropSignals } from "./AudioReactiveBackdrop";
+import { RoomRunaway } from "./rooms/RoomRunaway";
 
 interface GalleryViewportProps {
   signalsRef: MutableRefObject<BackdropSignals>;
@@ -303,17 +304,26 @@ export function GalleryViewport({
               data-nearby={isNearby ? "true" : "false"}
               className="relative h-screen w-screen shrink-0 overflow-hidden flex items-center justify-center"
             >
-              <div className="text-center px-8 space-y-3">
-                <p className="font-meta text-[10px] font-light uppercase tracking-[0.38em] text-[#D4AF37]/65">
-                  {room.subtitle}
-                </p>
-                <h2 className="font-display text-3xl md:text-5xl tracking-[0.26em] text-[#F2ECE1]">
-                  {room.numeral} · {room.title}
-                </h2>
-                <p className="font-serif-editorial italic text-lg text-[#F2ECE1]/70">
-                  &ldquo;{room.quote}&rdquo;
-                </p>
-              </div>
+              {idx === 0 ? (
+                <RoomRunaway
+                  isActive={isActive}
+                  isNearby={isNearby}
+                  onMeltChange={setMelt}
+                  onLockDrag={setInteractionLock}
+                />
+              ) : (
+                <div className="text-center px-8 space-y-3">
+                  <p className="font-meta text-[10px] font-light uppercase tracking-[0.38em] text-[#D4AF37]/65">
+                    {room.subtitle}
+                  </p>
+                  <h2 className="font-display text-3xl md:text-5xl tracking-[0.26em] text-[#F2ECE1]">
+                    {room.numeral} · {room.title}
+                  </h2>
+                  <p className="font-serif-editorial italic text-lg text-[#F2ECE1]/70">
+                    &ldquo;{room.quote}&rdquo;
+                  </p>
+                </div>
+              )}
             </section>
           );
         })}
