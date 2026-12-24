@@ -8,6 +8,7 @@ import { RoomRunaway } from "./rooms/RoomRunaway";
 import { RoomDarkFantasy } from "./rooms/RoomDarkFantasy";
 import { RoomPower } from "./rooms/RoomPower";
 import { RoomDevilBanquet } from "./rooms/RoomDevilBanquet";
+import { RoomLostWorld } from "./rooms/RoomLostWorld";
 
 interface GalleryViewportProps {
   signalsRef: MutableRefObject<BackdropSignals>;
@@ -324,6 +325,12 @@ export function GalleryViewport({
                 />
               ) : idx === 3 ? (
                 <RoomDevilBanquet isActive={isActive} isNearby={isNearby} />
+              ) : idx === 4 ? (
+                <RoomLostWorld
+                  isActive={isActive}
+                  isNearby={isNearby}
+                  onEnterCoda={() => navigateTo(5)}
+                />
               ) : (
                 <div className="text-center px-8 space-y-3">
                   <p className="font-meta text-[10px] font-light uppercase tracking-[0.38em] text-[#D4AF37]/65">
