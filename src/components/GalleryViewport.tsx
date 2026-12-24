@@ -7,6 +7,7 @@ import type { BackdropSignals } from "./AudioReactiveBackdrop";
 import { RoomRunaway } from "./rooms/RoomRunaway";
 import { RoomDarkFantasy } from "./rooms/RoomDarkFantasy";
 import { RoomPower } from "./rooms/RoomPower";
+import { RoomDevilBanquet } from "./rooms/RoomDevilBanquet";
 
 interface GalleryViewportProps {
   signalsRef: MutableRefObject<BackdropSignals>;
@@ -321,6 +322,8 @@ export function GalleryViewport({
                   isNearby={isNearby}
                   onFlash={triggerFlash}
                 />
+              ) : idx === 3 ? (
+                <RoomDevilBanquet isActive={isActive} isNearby={isNearby} />
               ) : (
                 <div className="text-center px-8 space-y-3">
                   <p className="font-meta text-[10px] font-light uppercase tracking-[0.38em] text-[#D4AF37]/65">
