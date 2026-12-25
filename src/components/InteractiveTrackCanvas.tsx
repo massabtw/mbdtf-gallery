@@ -4,9 +4,19 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { getTrackById, type TrackId } from "@/data/manifest";
 import { audioEngine } from "@/lib/AudioReactiveEngine";
+import { allOfTheLightsPrismFragmentShader } from "@/shaders/allOfTheLightsPrism";
 import { COMMON_VERTEX_SHADER } from "@/shaders/common";
 import { darkFantasyAscentFragmentShader } from "@/shaders/darkFantasyAscent";
+import { powerBaroqueFrescoFragmentShader } from "@/shaders/powerBaroqueFresco";
 import { runawayDoubleExposureFragmentShader } from "@/shaders/runawayDoubleExposure";
+
+const AOTL_PHRASES = [
+  "ALL OF THE LIGHTS",
+  "FAST CARS",
+  "SHOOTING STARS",
+  "COP LIGHTS",
+  "FLASH LIGHTS",
+] as const;
 
 interface InteractiveTrackCanvasProps {
   trackId: TrackId;
@@ -45,6 +55,12 @@ export function InteractiveTrackCanvas({
   const track = useMemo(() => getTrackById(trackId), [trackId]);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [burnRatio, setBurnRatio] = useState(0);
+  const [kineticPhrase, setKineticPhrase] = useState<string | null>(null);
+  const [phrasePos, setPhrasePos] = useState({ x: 50, y: 50 });
+  const phraseIdxRef = useRef(0);
+  const lastPhraseAtRef = useRef(0);
+  const hasPhraseRef = useRef(false);
+  const paletteRef = useRef(0);
 
   // Kept available for Track 06 burn completion CTA wired in Stage 10
   void burnRatio;
@@ -160,6 +176,8 @@ export function InteractiveTrackCanvas({
 
     const pickFragmentShader = (id: TrackId): string => {
       if (id === "dark-fantasy") return darkFantasyAscentFragmentShader;
+      if (id === "power") return powerBaroqueFrescoFragmentShader;
+      if (id === "all-of-the-lights") return allOfTheLightsPrismFragmentShader;
       return runawayDoubleExposureFragmentShader;
     };
 
@@ -228,6 +246,12 @@ export function InteractiveTrackCanvas({
       uniforms.uShockOrigin.value.set(nx, ny);
       shockPerf = performance.now();
       paintTrail(nx, ny, 0, 0, true);
+
+      // Click cycles neon prism palette on All of the Lights (no harsh strobing)
+      if (track.id === "all-of-the-lights") {
+        paletteRef.current = (paletteRef.current + 1) % 3;
+        uniforms.uPaletteIndex.value = paletteRef.current;
+      }
     };
 
     const onPointerUp = () => {
@@ -290,6 +314,24 @@ export function InteractiveTrackCanvas({
       // Smooth ascent (Dark Fantasy)
       ascentSmooth += (ascentTarget - ascentSmooth) * 0.08;
 
+      // POWER 2.5D baroque time sculpture (fluid playbackRate + gentle horizontal drag scrub)
+      if (track.id === "power") {
+        const targetRate = 0.35 + mouse.x * 1.5;
+        if (Math.abs(videoA.playbackRate - targetRate) > 0.04) {
+          videoA.playbackRate = Math.max(0.35, Math.min(1.85, targetRate));
+        }
+        if (isHolding && Number.isFinite(videoA.duration) && videoA.duration > 0) {
+          const desiredT = Math.max(0.05, Math.min(videoA.duration - 0.1, mouse.x * videoA.duration));
+          if (Math.abs(videoA.currentTime - desiredT) > 0.18) {
+            try {
+              videoA.currentTime = desiredT;
+            } catch {
+              // ignore decode lag
+            }
+          }
+        }
+      }
+
       // Trigger drop explosion exactly once when crossing dropSec
       if (audio.hasDropped && !lastDroppedFlag && audio.mode === "activeTrack") {
         lastDroppedFlag = true;
@@ -297,6 +339,24 @@ export function InteractiveTrackCanvas({
         dropPulse = 1.0;
       }
       dropPulse *= 0.92;
+
+      // All of the Lights kinetic phrases triggered gently by mouse velocity after 6.2s Interlude
+      if (track.id === "all-of-the-lights" && audio.hasDropped) {
+        if (mouse.vel > 0.36 && now - lastPhraseAtRef.current > 950) {
+          lastPhraseAtRef.current = now;
+          const nextPhrase = AOTL_PHRASES[phraseIdxRef.current % AOTL_PHRASES.length];
+          phraseIdxRef.current++;
+          hasPhraseRef.current = true;
+          setKineticPhrase(nextPhrase);
+          setPhrasePos({
+            x: Math.max(18, Math.min(82, mouse.x * 100)),
+            y: Math.max(22, Math.min(72, (1 - mouse.y) * 100)),
+          });
+        } else if (now - lastPhraseAtRef.current > 1100 && hasPhraseRef.current) {
+          hasPhraseRef.current = false;
+          setKineticPhrase(null);
+        }
+      }
 
       // Dark Fantasy 2.8s knockout typography window ("CAN WE GET MUCH HIGHER?")
       let knockoutAlpha = 0;
@@ -371,9 +431,26 @@ export function InteractiveTrackCanvas({
 
   return (
     <div
-      ref={mountRef}
       data-track-canvas={track.id}
       className="fixed inset-0 z-10 h-screen w-screen overflow-hidden bg-[#050404]"
-    />
+    >
+      <div ref={mountRef} className="absolute inset-0" />
+
+      {/* Kinetic editorial phrase overlay for All of the Lights (post-Interlude) */}
+      {track.id === "all-of-the-lights" && kineticPhrase && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed z-20 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap transition-opacity duration-300"
+          style={{
+            left: `${phrasePos.x}%`,
+            top: `${phrasePos.y}%`,
+          }}
+        >
+          <p className="font-display text-3xl sm:text-5xl md:text-6xl font-bold tracking-[0.14em] text-[#F4EFE6]/90 mix-blend-difference drop-shadow-[0_4px_24px_rgba(0,0,0,0.8)]">
+            {kineticPhrase}
+          </p>
+        </div>
+      )}
+    </div>
   );
 }
