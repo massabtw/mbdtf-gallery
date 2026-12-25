@@ -7,6 +7,8 @@ import { audioEngine } from "@/lib/AudioReactiveEngine";
 import { allOfTheLightsPrismFragmentShader } from "@/shaders/allOfTheLightsPrism";
 import { COMMON_VERTEX_SHADER } from "@/shaders/common";
 import { darkFantasyAscentFragmentShader } from "@/shaders/darkFantasyAscent";
+import { devilOilFluidFragmentShader } from "@/shaders/devilOilFluid";
+import { lostInTheWorldBurnFragmentShader } from "@/shaders/lostInTheWorldBurn";
 import { powerBaroqueFrescoFragmentShader } from "@/shaders/powerBaroqueFresco";
 import { runawayDoubleExposureFragmentShader } from "@/shaders/runawayDoubleExposure";
 
@@ -61,11 +63,7 @@ export function InteractiveTrackCanvas({
   const lastPhraseAtRef = useRef(0);
   const hasPhraseRef = useRef(false);
   const paletteRef = useRef(0);
-
-  // Kept available for Track 06 burn completion CTA wired in Stage 10
-  void burnRatio;
-  void onGoToOutro;
-  void setBurnRatio;
+  const burnedCellsRef = useRef(new Set<number>());
 
   useEffect(() => {
     const container = mountRef.current;
@@ -178,6 +176,8 @@ export function InteractiveTrackCanvas({
       if (id === "dark-fantasy") return darkFantasyAscentFragmentShader;
       if (id === "power") return powerBaroqueFrescoFragmentShader;
       if (id === "all-of-the-lights") return allOfTheLightsPrismFragmentShader;
+      if (id === "devil-in-a-new-dress") return devilOilFluidFragmentShader;
+      if (id === "lost-in-the-world") return lostInTheWorldBurnFragmentShader;
       return runawayDoubleExposureFragmentShader;
     };
 
@@ -203,6 +203,11 @@ export function InteractiveTrackCanvas({
     let shockPerf = -10000;
     let disposed = false;
 
+    // Reset cumulative burn coverage tracker per mount
+    const burnedCells = burnedCellsRef.current;
+    burnedCells.clear();
+    let lastBurnReportAt = 0;
+
     const paintTrail = (nx: number, ny: number, dx: number, dy: number, force = false) => {
       if (!trailCtx) return;
       const cx = nx * TRAIL_W;
@@ -210,18 +215,45 @@ export function InteractiveTrackCanvas({
       const speed = Math.hypot(dx, dy);
       if (!force && speed < 0.001) return;
 
-      const radius = force ? 56 : Math.min(72, 26 + speed * 420);
-      const rVal = Math.max(0, Math.min(255, Math.round(128 + dx * 1800)));
-      const gVal = Math.max(0, Math.min(255, Math.round(128 + dy * 1800)));
+      const isBurn = track.id === "lost-in-the-world";
+      const isOil = track.id === "devil-in-a-new-dress";
+      const radius = isBurn
+        ? force ? 82 : 62
+        : isOil
+          ? Math.min(82, 34 + speed * 480)
+          : force ? 56 : Math.min(72, 26 + speed * 420);
+
+      const rVal = Math.max(0, Math.min(255, Math.round(128 + dx * (isOil ? 2400 : 1800))));
+      const gVal = Math.max(0, Math.min(255, Math.round(128 + dy * (isOil ? 2400 : 1800))));
 
       const grad = trailCtx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-      grad.addColorStop(0, `rgba(${rVal}, ${gVal}, 255, 0.72)`);
-      grad.addColorStop(0.5, `rgba(${rVal}, ${gVal}, 220, 0.34)`);
+      grad.addColorStop(0, `rgba(${rVal}, ${gVal}, 255, ${isBurn ? 0.92 : isOil ? 0.85 : 0.72})`);
+      grad.addColorStop(0.55, `rgba(${rVal}, ${gVal}, 240, ${isBurn ? 0.62 : 0.38})`);
       grad.addColorStop(1, "rgba(128, 128, 0, 0.0)");
       trailCtx.fillStyle = grad;
       trailCtx.beginPath();
       trailCtx.arc(cx, cy, radius, 0, Math.PI * 2);
       trailCtx.fill();
+
+      // Coarse 20x12 coverage grid for Track 06 cumulative burn tracking (>65% invites Outro)
+      if (isBurn) {
+        const cols = 20;
+        const rows = 12;
+        const gx0 = Math.max(0, Math.floor((nx - 0.1) * cols));
+        const gx1 = Math.min(cols - 1, Math.floor((nx + 0.1) * cols));
+        const gy0 = Math.max(0, Math.floor((ny - 0.12) * rows));
+        const gy1 = Math.min(rows - 1, Math.floor((ny + 0.12) * rows));
+        for (let gy = gy0; gy <= gy1; gy++) {
+          for (let gx = gx0; gx <= gx1; gx++) {
+            burnedCells.add(gy * cols + gx);
+          }
+        }
+        const now = performance.now();
+        if (now - lastBurnReportAt > 180) {
+          lastBurnReportAt = now;
+          setBurnRatio(burnedCells.size / (cols * rows));
+        }
+      }
     };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -369,11 +401,14 @@ export function InteractiveTrackCanvas({
         }
       }
 
-      // Fade trail canvas gently so brushstrokes dissolve poetically
+      // Fade trail canvas: cumulative on LITW burn, slow wet smear on Devil oil, gentle fade on Runaway
       if (trailCtx) {
-        trailCtx.globalCompositeOperation = "source-over";
-        trailCtx.fillStyle = "rgba(128, 128, 0, 0.032)";
-        trailCtx.fillRect(0, 0, TRAIL_W, TRAIL_H);
+        if (track.id !== "lost-in-the-world") {
+          trailCtx.globalCompositeOperation = "source-over";
+          const fadeAlpha = track.id === "devil-in-a-new-dress" ? 0.025 : 0.036;
+          trailCtx.fillStyle = `rgba(128, 128, 0, ${fadeAlpha})`;
+          trailCtx.fillRect(0, 0, TRAIL_W, TRAIL_H);
+        }
         trailTex.needsUpdate = true;
       }
 
@@ -449,6 +484,23 @@ export function InteractiveTrackCanvas({
           <p className="font-display text-3xl sm:text-5xl md:text-6xl font-bold tracking-[0.14em] text-[#F4EFE6]/90 mix-blend-difference drop-shadow-[0_4px_24px_rgba(0,0,0,0.8)]">
             {kineticPhrase}
           </p>
+        </div>
+      )}
+
+      {/* Subtle transition invite on Lost in the World (glows brightest after >65% burned) */}
+      {track.id === "lost-in-the-world" && onGoToOutro && (
+        <div
+          className={`fixed bottom-8 right-8 z-30 transition-all duration-700 ${
+            burnRatio > 0.65 ? "opacity-100 scale-105" : "opacity-55 hover:opacity-100"
+          }`}
+        >
+          <button
+            type="button"
+            onClick={onGoToOutro}
+            className="portal-link font-sans text-[10px] font-light uppercase tracking-[0.3em] text-[#F4EFE6] hover:text-[#EC6B2E]"
+          >
+            {burnRatio > 0.65 ? "A fênix despertou · Seguir ao Outro →" : "Seguir ao Outro →"}
+          </button>
         </div>
       )}
     </div>
