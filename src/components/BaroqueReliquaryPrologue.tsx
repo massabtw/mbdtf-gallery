@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { ALL_ARTWORK_URLS, OFFICIAL_COVER_ART } from "@/data/manifest";
+import { OFFICIAL_COVER_ART } from "@/data/manifest";
 import { audioEngine } from "@/lib/AudioReactiveEngine";
-import { preloadGalleryAssets } from "@/lib/texturePreloader";
 import { GLSL_COMMON_HELPERS } from "@/shaders/common";
+
+const ALL_ARTWORK_URLS = [OFFICIAL_COVER_ART];
 
 interface BaroqueReliquaryPrologueProps {
   onEnterHall: () => void;
@@ -102,17 +103,14 @@ export function BaroqueReliquaryPrologue({
     }
   }, [triggerPlunge]);
 
-  // Preload artworks & E6 sample
+  // Preload real E6 sample
   useEffect(() => {
     let alive = true;
-    void preloadGalleryAssets((pct) => {
+    void audioEngine.preloadE6Sample().finally(() => {
       if (!alive) return;
-      setLoadPct(pct);
-    }).then(() => {
-      if (!alive) return;
+      setLoadPct(100);
       isReadyRef.current = true;
       setIsReady(true);
-      burnRef.current = 0.55;
     });
 
     const timers = timersRef.current;

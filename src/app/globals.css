@@ -1,22 +1,21 @@
 @import "tailwindcss" source("../");
 
 @theme inline {
-  --font-display: var(--font-display), "Bodoni Moda", Georgia, serif;
+  --font-display: var(--font-display), "Archivo", ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-sans), "Inter", ui-sans-serif, system-ui, sans-serif;
 
-  --color-void: #050404;
-  --color-crimson: #8f0b10;
-  --color-crimson-deep: #240407;
-  --color-gold: #d4af37;
-  --color-ivory: #f4efe6;
-  --color-stone-warm: #eae3d5;
+  --color-crimson: #9b0b16;
+  --color-crimson-matte: #8f0b14;
+  --color-crimson-deep: #7a0811;
+  --color-cinema: #090808;
+  --color-ivory: #f5f2eb;
 }
 
 @layer base {
   html,
   body {
-    background-color: #050404;
-    color: #f4efe6;
+    background-color: #8f0b14;
+    color: #f5f2eb;
     height: 100%;
     width: 100%;
     margin: 0;
@@ -28,26 +27,26 @@
   }
 
   ::selection {
-    background-color: #8f0b10;
-    color: #f4efe6;
+    background-color: #090808;
+    color: #f5f2eb;
   }
 }
 
 @layer components {
-  /* Pure borderless editorial hairline link */
-  .portal-link {
+  /* Clean Swiss hairline link with native pointer cursor */
+  .editorial-link {
     position: relative;
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
     background: transparent;
     border: 0;
-    padding: 0 0 4px 0;
+    padding: 0 0 3px 0;
     cursor: pointer;
-    transition: color 300ms ease, opacity 300ms ease;
+    transition: opacity 220ms ease, color 220ms ease;
   }
 
-  .portal-link::after {
+  .editorial-link::after {
     content: "";
     position: absolute;
     left: 0;
@@ -57,55 +56,28 @@
     background-color: currentColor;
     transform: scaleX(0);
     transform-origin: left;
-    opacity: 0.72;
-    transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease;
+    opacity: 0.78;
+    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .portal-link:hover::after,
-  .portal-link[data-active="true"]::after {
+  .editorial-link:hover::after,
+  .editorial-link[data-active="true"]::after {
     transform: scaleX(1);
-    opacity: 0.95;
   }
 }
 
-/* Subtle 35mm organic film grain overlay */
+/* Whisper-thin analog paper/35mm texture */
 .film-grain-overlay {
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 50;
-  opacity: 0.032;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  opacity: 0.026;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.92' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
   background-repeat: repeat;
   background-size: 220px 220px;
 }
 
-/* Film-burn phase transition veil */
-@keyframes filmBurnFlash {
-  0% {
-    opacity: 0;
-    transform: scale(1.0);
-  }
-  42% {
-    opacity: 0.92;
-    transform: scale(1.06);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.12);
-  }
-}
-
-.animate-film-burn {
-  animation: filmBurnFlash 0.78s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.has-custom-cursor,
-.has-custom-cursor * {
-  cursor: none !important;
-}
-
-/* Scrollbar safeguard */
 ::-webkit-scrollbar {
   display: none;
 }

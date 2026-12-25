@@ -134,10 +134,10 @@ export function InteractiveTrackCanvas({
     textMaskTex.minFilter = THREE.LinearFilter;
     textMaskTex.magFilter = THREE.LinearFilter;
 
-    // Artwork overlay texture (used by Devil in a New Dress in Stage 10)
+    // Official cover fallback texture (for shaders referencing uArtwork)
     const loader = new THREE.TextureLoader();
     let artTex: THREE.Texture | null = null;
-    loader.load(track.artwork, (t) => {
+    loader.load("/artwork/00-cover-official.jpg", (t) => {
       if (disposed) {
         t.dispose();
         return;
