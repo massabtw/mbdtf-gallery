@@ -2,8 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  ALBUM_DOSSIER,
   OFFICIAL_COVER_ART,
+  OUTRO_CREDITS,
   TRACK_MANIFEST,
+  type TrackCredits,
   type TrackId,
 } from "@/data/manifest";
 import { audioEngine } from "@/lib/AudioReactiveEngine";
@@ -14,7 +17,7 @@ interface IndexRow {
   title: string;
   featuring?: string;
   previewVideo: string;
-  hint: string;
+  credits: TrackCredits;
 }
 
 const INDEX_ROWS: readonly IndexRow[] = [
@@ -24,7 +27,7 @@ const INDEX_ROWS: readonly IndexRow[] = [
     title: t.title,
     featuring: t.featuring,
     previewVideo: t.videos[0],
-    hint: t.interactionHint,
+    credits: t.credits,
   })),
   {
     key: "outro",
@@ -32,9 +35,11 @@ const INDEX_ROWS: readonly IndexRow[] = [
     title: "OUTRO",
     featuring: "Runaway Vocoder",
     previewVideo: "/media/06b-phoenix-fire.mp4",
-    hint: "Fênix em câmera lenta · vocoder final de Runaway",
+    credits: OUTRO_CREDITS,
   },
 ];
+
+const METER_BAR_COUNT = 24;
 
 interface EditorialTrackIndexProps {
   muted: boolean;
@@ -54,7 +59,14 @@ export function EditorialTrackIndex({
   const [hoveredKey, setHoveredKey] = useState<TrackId | "outro" | null>(null);
   const [activeVideoSrc, setActiveVideoSrc] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const barRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const hoveredKeyRef = useRef<TrackId | "outro" | null>(null);
 
+  useEffect(() => {
+    hoveredKeyRef.current = hoveredKey;
+  }, [hoveredKey]);
+
+  // Manage background hover video cleanly
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
@@ -68,6 +80,43 @@ export function EditorialTrackIndex({
       v.pause();
     }
   }, [hoveredKey, activeVideoSrc]);
+
+  // Live 24-bar minimalist FFT spectrum meter reacting to low-pass hover preview
+  useEffect(() => {
+    const fftBuf = new Uint8Array(new ArrayBuffer(128));
+    const smoothLevels = new Float32Array(METER_BAR_COUNT);
+    let rafId = 0;
+
+    const tick = () => {
+      const hasPreview = hoveredKeyRef.current !== null;
+      const m = audioEngine.getFrameMetrics();
+      const gotFft = hasPreview && m.isPlaying && !m.isMuted && audioEngine.getFrequencyData(fftBuf);
+
+      for (let i = 0; i < METER_BAR_COUNT; i++) {
+        let target = 0.08;
+        if (gotFft) {
+          // Focus on the low-mid bins (~0..48) where the 580Hz low-pass preview carries energy
+          const binIdx = Math.min(fftBuf.length - 1, Math.floor((i / METER_BAR_COUNT) * 44));
+          const v = fftBuf[binIdx] / 255;
+          target = Math.max(0.1, Math.min(1, v * 1.45));
+        }
+        smoothLevels[i] += (target - smoothLevels[i]) * (gotFft ? 0.24 : 0.14);
+
+        const el = barRefs.current[i];
+        if (el) {
+          el.style.transform = `scaleY(${smoothLevels[i].toFixed(3)})`;
+          el.style.opacity = gotFft
+            ? (0.35 + smoothLevels[i] * 0.65).toFixed(2)
+            : "0.22";
+        }
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, []);
 
   const handleRowEnter = (row: IndexRow) => {
     setHoveredKey(row.key);
@@ -92,14 +141,17 @@ export function EditorialTrackIndex({
     }
   };
 
-  const isPreviewVisible = hoveredKey !== null && activeVideoSrc !== null;
+  const activeRow = hoveredKey
+    ? INDEX_ROWS.find((r) => r.key === hoveredKey) ?? null
+    : null;
+  const isPreviewVisible = activeRow !== null && activeVideoSrc !== null;
 
   return (
     <section
       aria-label="Índice Editorial — My Beautiful Dark Twisted Fantasy"
-      className="fixed inset-0 z-20 h-screen w-screen overflow-hidden bg-[#8F0B14] text-[#F5F2EB]"
+      className="fixed inset-0 z-20 flex h-screen w-screen flex-col overflow-hidden bg-[#8F0B14] text-[#F5F2EB]"
     >
-      {/* Smooth live hover video backdrop (ZERO black hole, ZERO flicker) */}
+      {/* Rich crimson/cinema fullscreen hover video backdrop */}
       <div
         aria-hidden="true"
         className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ease-out ${
@@ -112,77 +164,188 @@ export function EditorialTrackIndex({
           playsInline
           loop
           preload="none"
-          className="h-full w-full object-cover opacity-42"
-          style={{ filter: "contrast(1.12) saturate(0.95)" }}
+          className="h-full w-full object-cover opacity-50"
+          style={{ filter: "contrast(1.16) saturate(0.92)" }}
         />
-        <div className="absolute inset-0 bg-[#090808]/55" />
+        {/* Deep editorial scrim + edge vignette preserving 100% typography contrast */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(ellipse 85% 85% at 55% 50%, rgba(122,8,17,0.34) 0%, rgba(9,8,8,0.68) 65%, rgba(9,8,8,0.88) 100%)",
+          }}
+        />
       </div>
 
-      {/* Subtle matte crimson vignette at rest */}
+      {/* Subtle matte vignette at rest */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
+        className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${
+          isPreviewVisible ? "opacity-0" : "opacity-100"
+        }`}
         style={{
           background:
-            "radial-gradient(ellipse 75% 75% at 50% 50%, transparent 45%, rgba(62, 4, 9, 0.45) 100%)",
+            "radial-gradient(ellipse 86% 84% at 45% 50%, transparent 32%, rgba(9, 8, 8, 0.34) 100%)",
         }}
       />
 
-      {/* Top minimal utility controls */}
-      <header className="relative z-20 flex items-center justify-between px-6 sm:px-10 md:px-14 pt-6 md:pt-8">
-        <span className="font-sans text-[11px] font-medium text-[#F5F2EB]/65">
-          MBDTF — 2010
+      {/* Slim editorial top header (h-12, 1px hairline) */}
+      <header className="hairline-b relative z-20 flex h-12 shrink-0 items-center justify-between px-6 sm:px-8">
+        <span className="font-display text-xs font-bold tracking-[-0.01em] text-[#F5F2EB]">
+          MY BEAUTIFUL DARK TWISTED FANTASY
         </span>
+
+        <span className="hidden md:inline font-sans text-[11px] font-medium tracking-[0.04em] text-[#F5F2EB]/65">
+          EXPOSIÇÃO INTERATIVA · 01 — 07
+        </span>
+
         <div className="flex items-center gap-6">
           <button
             type="button"
             onClick={onToggleMute}
-            className="editorial-link font-sans text-[12px] font-medium text-[#F5F2EB]/75 hover:text-[#F5F2EB]"
+            className="editorial-link font-sans text-[12px] font-medium text-[#F5F2EB]/80 hover:text-[#F5F2EB]"
           >
             {muted ? "Mudo" : "Som"}
           </button>
           <button
             type="button"
             onClick={onRestartPrologue}
-            className="editorial-link font-sans text-[12px] font-medium text-[#F5F2EB]/65 hover:text-[#F5F2EB]"
+            className="editorial-link font-sans text-[12px] font-medium text-[#F5F2EB]/80 hover:text-[#F5F2EB]"
           >
-            Abertura
+            Prólogo
           </button>
         </div>
       </header>
 
-      {/* Asymmetric Magazine Grid: Official Cover Left + Giant Swiss Tracklist Right */}
-      <div className="relative z-20 mx-auto flex h-[calc(100vh-64px)] w-full max-w-[1440px] flex-col md:grid md:grid-cols-[minmax(240px,0.38fr)_minmax(0,0.62fr)] items-start md:items-center gap-6 md:gap-12 lg:gap-16 px-6 sm:px-10 md:px-14 pb-8 pt-2 md:pt-0 overflow-y-auto md:overflow-hidden">
-        {/* Left Column: Official Single Cover + Album Metadata */}
-        <aside className="flex flex-row md:flex-col items-center md:items-start gap-5 md:gap-6 shrink-0">
-          <div className="w-24 sm:w-32 md:w-48 lg:w-56 aspect-square overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.48)] shrink-0">
-            <img
-              src={OFFICIAL_COVER_ART}
-              alt="My Beautiful Dark Twisted Fantasy — capa oficial"
-              draggable={false}
-              className="h-full w-full object-cover"
-            />
+      {/* Main 12-col Swiss spread (Left 38% Living Dossier | Right 62% Monumental Tracklist) */}
+      <div className="relative z-10 grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[38%_62%]">
+        {/* Left Column — Living Album Dossier */}
+        <aside className="flex min-h-0 flex-col justify-between px-6 py-5 sm:px-8 lg:border-r lg:border-[#F5F2EB]/14 lg:py-7">
+          {/* Official censored cover jacket */}
+          <div className="flex items-start gap-5 lg:flex-col lg:gap-6">
+            <div className="aspect-square w-24 sm:w-32 lg:w-44 xl:w-52 shrink-0 overflow-hidden border border-[#F5F2EB]/15 shadow-[0_24px_56px_rgba(0,0,0,0.48)]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={OFFICIAL_COVER_ART}
+                alt="My Beautiful Dark Twisted Fantasy — Capa Oficial"
+                draggable={false}
+                className="h-full w-full object-cover"
+              />
+            </div>
+
+            {/* Dynamic Liner Notes Dossier (switches smoothly on hover) */}
+            <div className="min-w-0 flex-1 lg:w-full">
+              {activeRow ? (
+                <div className="space-y-2.5 lg:space-y-3 transition-opacity duration-200">
+                  <p className="font-sans text-[11px] font-semibold tracking-[0.04em] text-[#F5F2EB] tabular-nums">
+                    FAIXA {activeRow.indexLabel} · {activeRow.credits.duration}
+                  </p>
+
+                  <dl className="grid grid-cols-1 gap-2 lg:gap-2.5 font-sans text-[12px] leading-snug">
+                    <div>
+                      <dt className="text-[10px] font-medium tracking-[0.06em] text-[#F5F2EB]/50">
+                        PRODUÇÃO
+                      </dt>
+                      <dd className="mt-0.5 text-[#F5F2EB]/90">
+                        {activeRow.credits.producers}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] font-medium tracking-[0.06em] text-[#F5F2EB]/50">
+                        SAMPLE / REFERÊNCIA
+                      </dt>
+                      <dd className="mt-0.5 text-[#F5F2EB]/85">
+                        {activeRow.credits.sample}
+                      </dd>
+                    </div>
+                    <div className="hidden sm:block">
+                      <dt className="text-[10px] font-medium tracking-[0.06em] text-[#F5F2EB]/50">
+                        EXPERIÊNCIA
+                      </dt>
+                      <dd className="mt-0.5 text-[#F5F2EB]/85">
+                        {activeRow.credits.visualNote}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+              ) : (
+                <div className="space-y-2.5 lg:space-y-3 transition-opacity duration-200">
+                  <p className="font-sans text-[11px] font-semibold tracking-[0.04em] text-[#F5F2EB]">
+                    DOSSIÊ DO ÁLBUM · 2010
+                  </p>
+
+                  <dl className="grid grid-cols-1 gap-2 lg:gap-2.5 font-sans text-[12px] leading-snug">
+                    <div>
+                      <dt className="text-[10px] font-medium tracking-[0.06em] text-[#F5F2EB]/50">
+                        LANÇAMENTO
+                      </dt>
+                      <dd className="mt-0.5 text-[#F5F2EB]/90">
+                        {ALBUM_DOSSIER.release}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] font-medium tracking-[0.06em] text-[#F5F2EB]/50">
+                        ESTÚDIO
+                      </dt>
+                      <dd className="mt-0.5 text-[#F5F2EB]/85">
+                        {ALBUM_DOSSIER.studio}
+                      </dd>
+                    </div>
+                    <div className="hidden sm:block">
+                      <dt className="text-[10px] font-medium tracking-[0.06em] text-[#F5F2EB]/50">
+                        ARTE
+                      </dt>
+                      <dd className="mt-0.5 text-[#F5F2EB]/85">
+                        {ALBUM_DOSSIER.artwork}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <p className="hidden lg:block pt-1 font-sans text-[11px] text-[#F5F2EB]/55">
+                    {ALBUM_DOSSIER.prompt}
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="space-y-1.5">
-            <h1 className="font-display text-lg sm:text-xl md:text-2xl font-bold tracking-[-0.02em] text-[#F5F2EB] leading-[1.08] max-w-[260px]">
-              MY BEAUTIFUL DARK TWISTED FANTASY
-            </h1>
-            <p className="font-sans text-[11px] font-medium text-[#F5F2EB]/65">
-              2010 · 6 EXPERIÊNCIAS + OUTRO
-            </p>
+          {/* Live 24-bar minimalist FFT audio meter */}
+          <div className="hairline-t hidden lg:flex items-end justify-between gap-4 pt-4">
+            <span className="font-sans text-[10px] font-medium tracking-[0.06em] text-[#F5F2EB]/55">
+              {activeRow
+                ? muted
+                  ? "PRÉVIA SILENCIADA"
+                  : `PRÉVIA LOW-PASS · ${activeRow.indexLabel}`
+                : "SINAL EM ESPERA"}
+            </span>
+
+            <div
+              aria-hidden="true"
+              className="flex h-6 items-end gap-[3px]"
+            >
+              {Array.from({ length: METER_BAR_COUNT }).map((_, i) => (
+                <span
+                  key={i}
+                  ref={(el) => {
+                    barRefs.current[i] = el;
+                  }}
+                  className="block h-full w-[1.5px] origin-bottom bg-[#F5F2EB] will-change-transform"
+                  style={{ transform: "scaleY(0.08)", opacity: 0.22 }}
+                />
+              ))}
+            </div>
           </div>
         </aside>
 
-        {/* Right Column: Hero Vertical Swiss Tracklist */}
+        {/* Right Column — Monumental Tracklist with 1px horizontal hairlines */}
         <nav
           aria-label="Lista de faixas"
           onMouseLeave={handleListLeave}
-          className="w-full flex flex-col justify-center gap-1 sm:gap-1.5 md:gap-2"
+          className="flex min-h-0 flex-1 flex-col border-t border-[#F5F2EB]/14 lg:border-t-0"
         >
           {INDEX_ROWS.map((row) => {
             const isHovered = hoveredKey === row.key;
-            const dimmed = hoveredKey !== null && !isHovered;
+            const isDimmed = hoveredKey !== null && !isHovered;
 
             return (
               <button
@@ -191,37 +354,49 @@ export function EditorialTrackIndex({
                 onMouseEnter={() => handleRowEnter(row)}
                 onFocus={() => handleRowEnter(row)}
                 onClick={() => handleRowClick(row)}
-                className={`group w-full cursor-pointer bg-transparent border-0 p-0 py-1 text-left transition-all duration-300 ease-out focus:outline-none ${
+                className={`group relative flex min-h-0 flex-1 w-full cursor-pointer items-center justify-between gap-4 border-b border-[#F5F2EB]/14 last:border-b-0 px-6 sm:px-8 lg:px-10 text-left transition-all duration-300 ease-out focus:outline-none ${
                   isHovered
-                    ? "opacity-100 translate-x-3"
-                    : dimmed
-                      ? "opacity-35 translate-x-0"
-                      : "opacity-92 translate-x-0"
+                    ? "bg-[#F5F2EB]/[0.06] opacity-100"
+                    : isDimmed
+                      ? "bg-transparent opacity-35"
+                      : "bg-transparent opacity-95 hover:opacity-100"
                 }`}
               >
-                <div className="flex flex-wrap items-baseline gap-x-3.5 sm:gap-x-5 gap-y-1">
-                  <span className="font-sans text-[12px] sm:text-[13px] font-medium tabular-nums text-[#F5F2EB]/60 w-6 shrink-0">
+                <div className="flex min-w-0 items-baseline gap-4 sm:gap-6">
+                  <span className="w-6 shrink-0 font-sans text-[12px] font-medium tabular-nums text-[#F5F2EB]/60">
                     {row.indexLabel}
                   </span>
-                  <span className="font-display text-2xl sm:text-4xl lg:text-[2.95rem] xl:text-5xl font-bold tracking-[-0.03em] leading-[1.1] text-[#F5F2EB]">
-                    {row.title}
-                  </span>
-                  {row.featuring && (
-                    <span className="font-sans text-[12px] sm:text-[13px] font-normal text-[#F5F2EB]/65">
-                      {row.featuring}
+
+                  <div
+                    className={`flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 transition-transform duration-300 ease-out ${
+                      isHovered ? "translate-x-2" : "translate-x-0"
+                    }`}
+                  >
+                    <span className="font-display text-xl sm:text-3xl lg:text-[2.15rem] xl:text-[2.85rem] font-bold leading-none tracking-[-0.035em] text-[#F5F2EB]">
+                      {row.title}
                     </span>
-                  )}
+
+                    {row.featuring && (
+                      <span className="font-sans text-[12px] font-normal text-[#F5F2EB]/65">
+                        {row.featuring}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
-                {/* Hairline micro-summary revealed cleanly on hover */}
-                <div
-                  className={`mt-1.5 ml-9 sm:ml-11 flex items-center gap-3 overflow-hidden transition-all duration-300 ${
-                    isHovered ? "max-h-8 opacity-100" : "max-h-0 opacity-0"
-                  }`}
-                >
-                  <span className="block h-px w-8 bg-[#F5F2EB]/60 shrink-0" />
-                  <span className="font-sans text-[11px] font-normal text-[#F5F2EB]/80 truncate">
-                    {row.hint}
+                <div className="flex shrink-0 items-center gap-4">
+                  <span className="font-sans text-[12px] font-medium tabular-nums text-[#F5F2EB]/60">
+                    {row.credits.duration}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={`font-sans text-[14px] text-[#F5F2EB] transition-transform duration-300 ease-out ${
+                      isHovered
+                        ? "translate-x-0.5 -translate-y-0.5 opacity-100"
+                        : "opacity-45"
+                    }`}
+                  >
+                    ↗
                   </span>
                 </div>
               </button>
