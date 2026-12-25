@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { BaroqueReliquaryPrologue } from "@/components/BaroqueReliquaryPrologue";
+import { EditorialTrackIndex } from "@/components/EditorialTrackIndex";
 import { InteractiveTrackCanvas } from "@/components/InteractiveTrackCanvas";
 import { MinimalPortalHud } from "@/components/MinimalPortalHud";
 import { RunawayVocoderOutro } from "@/components/RunawayVocoderOutro";
-import { TRACK_MANIFEST, type TrackId } from "@/data/manifest";
+import { type TrackId } from "@/data/manifest";
 import { audioEngine } from "@/lib/AudioReactiveEngine";
 
 type AppPhase = "prologue" | "index" | "track" | "outro";
@@ -68,20 +69,13 @@ export default function HomePage() {
       )}
 
       {phase === "index" && (
-        <section className="flex h-full w-full items-center justify-center bg-[#8F0B14] px-8">
-          <div className="space-y-4">
-            {TRACK_MANIFEST.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => handleEnterTrack(t.id)}
-                className="block cursor-pointer bg-transparent border-0 font-display text-3xl font-bold tracking-[-0.03em] text-[#F5F2EB]"
-              >
-                {t.indexLabel} {t.title}
-              </button>
-            ))}
-          </div>
-        </section>
+        <EditorialTrackIndex
+          muted={muted}
+          onSelectTrack={handleEnterTrack}
+          onSelectOutro={handleEnterOutro}
+          onToggleMute={handleToggleMute}
+          onRestartPrologue={handleRestartPrologue}
+        />
       )}
 
       {phase === "track" && (
