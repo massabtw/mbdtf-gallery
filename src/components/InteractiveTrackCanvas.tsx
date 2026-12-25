@@ -191,6 +191,7 @@ export function InteractiveTrackCanvas({
     let lastDroppedFlag = false;
     let dropTriggerPerf = 0;
     let shockPerf = -10000;
+    let powerRateSmooth = 1.0;
     let disposed = false;
     activeCreditRef.current = null;
 
@@ -199,32 +200,54 @@ export function InteractiveTrackCanvas({
     burnedCells.clear();
     let lastBurnReportAt = 0;
 
-    const paintTrail = (nx: number, ny: number, dx: number, dy: number, force = false) => {
+    const stampBrush = (nx: number, ny: number, dx: number, dy: number, force = false) => {
       if (!trailCtx) return;
       const cx = nx * TRAIL_W;
       const cy = (1 - ny) * TRAIL_H;
       const speed = Math.hypot(dx, dy);
-      if (!force && speed < 0.001) return;
 
       const isBurn = track.id === "lost-in-the-world";
       const isOil = track.id === "devil-in-a-new-dress";
+      const isRunaway = track.id === "runaway";
+
       const radius = isBurn
         ? force ? 82 : 62
-        : isOil
-          ? Math.min(82, 34 + speed * 480)
-          : force ? 56 : Math.min(72, 26 + speed * 420);
+        : isRunaway
+          ? force ? 112 : Math.min(114, 68 + speed * 520)
+          : isOil
+            ? Math.min(82, 34 + speed * 480)
+            : force ? 56 : Math.min(72, 26 + speed * 420);
 
       const rVal = Math.max(0, Math.min(255, Math.round(128 + dx * (isOil ? 2400 : 1800))));
       const gVal = Math.max(0, Math.min(255, Math.round(128 + dy * (isOil ? 2400 : 1800))));
 
       const grad = trailCtx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-      grad.addColorStop(0, `rgba(${rVal}, ${gVal}, 255, ${isBurn ? 0.92 : isOil ? 0.85 : 0.72})`);
-      grad.addColorStop(0.55, `rgba(${rVal}, ${gVal}, 240, ${isBurn ? 0.62 : 0.38})`);
+      const coreAlpha = isBurn ? 0.92 : isRunaway ? 0.88 : isOil ? 0.85 : 0.72;
+      const midAlpha = isBurn ? 0.62 : isRunaway ? 0.56 : 0.38;
+      grad.addColorStop(0, `rgba(${rVal}, ${gVal}, 255, ${coreAlpha})`);
+      grad.addColorStop(0.55, `rgba(${rVal}, ${gVal}, 240, ${midAlpha})`);
       grad.addColorStop(1, "rgba(128, 128, 0, 0.0)");
       trailCtx.fillStyle = grad;
       trailCtx.beginPath();
       trailCtx.arc(cx, cy, radius, 0, Math.PI * 2);
       trailCtx.fill();
+    };
+
+    const paintTrail = (nx: number, ny: number, dx: number, dy: number, force = false) => {
+      if (!trailCtx) return;
+      const speed = Math.hypot(dx, dy);
+      if (!force && speed < 0.001) return;
+
+      const isBurn = track.id === "lost-in-the-world";
+
+      // Interpolate strokes along fast pointer sweeps so ribbons stay silky and continuous
+      const steps = !force && speed > 0.018 ? Math.min(8, Math.ceil(speed / 0.016)) : 1;
+      for (let s = 1; s <= steps; s++) {
+        const frac = s / steps;
+        const ix = nx - dx * (1 - frac);
+        const iy = ny - dy * (1 - frac);
+        stampBrush(ix, iy, dx, dy, force);
+      }
 
       // Coarse 20x12 coverage grid for Track 06 cumulative burn tracking (>65% invites Outro)
       if (isBurn) {
@@ -339,14 +362,21 @@ export function InteractiveTrackCanvas({
       // Smooth ascent (Dark Fantasy)
       ascentSmooth += (ascentTarget - ascentSmooth) * 0.08;
 
-      // POWER responsive 2.5D time sculpture: left = 0.2x slow-mo, center = 1.0x, right = 2.2x
+      // POWER dramatic 2.5D time sculpture: x<=0.25 -> 0.18x freeze, 0.5 -> 1.0x, x>=0.75 -> 2.25x fast
       if (track.id === "power") {
-        const targetRate =
-          mouse.x < 0.5
-            ? 0.2 + (mouse.x / 0.5) * 0.8
-            : 1.0 + ((mouse.x - 0.5) / 0.5) * 1.2;
-        const clampedRate = Math.max(0.2, Math.min(2.2, targetRate));
-        if (Math.abs(videoA.playbackRate - clampedRate) > 0.02) {
+        let targetRate = 1.0;
+        if (mouse.x <= 0.25) {
+          targetRate = 0.18;
+        } else if (mouse.x <= 0.5) {
+          targetRate = 0.18 + ((mouse.x - 0.25) / 0.25) * (1.0 - 0.18);
+        } else if (mouse.x <= 0.75) {
+          targetRate = 1.0 + ((mouse.x - 0.5) / 0.25) * (2.25 - 1.0);
+        } else {
+          targetRate = 2.25;
+        }
+        powerRateSmooth += (targetRate - powerRateSmooth) * 0.14;
+        const clampedRate = Math.max(0.18, Math.min(2.25, powerRateSmooth));
+        if (Math.abs(videoA.playbackRate - clampedRate) > 0.015) {
           videoA.playbackRate = clampedRate;
         }
       }
@@ -388,11 +418,16 @@ export function InteractiveTrackCanvas({
         }
       }
 
-      // Fade trail canvas: cumulative on LITW burn, slow wet smear on Devil oil, gentle fade on Runaway
+      // Fade trail canvas: cumulative on LITW burn, slow persistent decay on Runaway (~0.984) & Devil oil
       if (trailCtx) {
         if (track.id !== "lost-in-the-world") {
           trailCtx.globalCompositeOperation = "source-over";
-          const fadeAlpha = track.id === "devil-in-a-new-dress" ? 0.025 : 0.036;
+          const fadeAlpha =
+            track.id === "runaway"
+              ? 0.016
+              : track.id === "devil-in-a-new-dress"
+                ? 0.025
+                : 0.036;
           trailCtx.fillStyle = `rgba(128, 128, 0, ${fadeAlpha})`;
           trailCtx.fillRect(0, 0, TRAIL_W, TRAIL_H);
         }
