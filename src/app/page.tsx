@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BaroqueReliquaryPrologue } from "@/components/BaroqueReliquaryPrologue";
+import { EditorialShutter, type ShutterPhase } from "@/components/EditorialShutter";
 import { EditorialTrackIndex } from "@/components/EditorialTrackIndex";
 import { InteractiveTrackCanvas } from "@/components/InteractiveTrackCanvas";
 import { MinimalPortalHud } from "@/components/MinimalPortalHud";
@@ -16,32 +17,81 @@ export default function HomePage() {
   const [prologueKey, setPrologueKey] = useState(0);
   const [activeTrackId, setActiveTrackId] = useState<TrackId>("runaway");
   const [muted, setMuted] = useState(false);
+  const [shutterPhase, setShutterPhase] = useState<ShutterPhase>("ready");
+  const [shutterTone, setShutterTone] = useState<"crimson" | "cinema">("crimson");
+  const shutterTimersRef = useRef<number[]>([]);
+
+  const clearShutterTimers = useCallback(() => {
+    for (const id of shutterTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    shutterTimersRef.current = [];
+  }, []);
+
+  const runShutterTransition = useCallback(
+    (tone: "crimson" | "cinema", swapView: () => void) => {
+      clearShutterTimers();
+      setShutterTone(tone);
+      setShutterPhase("ready");
+
+      const t0 = window.setTimeout(() => {
+        setShutterPhase("closing");
+      }, 16);
+
+      const t1 = window.setTimeout(() => {
+        swapView();
+        setShutterPhase("opening");
+      }, 260);
+
+      const t2 = window.setTimeout(() => {
+        setShutterPhase("ready");
+      }, 660);
+
+      shutterTimersRef.current = [t0, t1, t2];
+    },
+    [clearShutterTimers]
+  );
+
+  useEffect(() => clearShutterTimers, [clearShutterTimers]);
 
   const handleEnterIndex = useCallback(() => {
-    setPhase("index");
-  }, []);
+    runShutterTransition("crimson", () => {
+      setPhase("index");
+    });
+  }, [runShutterTransition]);
 
-  const handleEnterTrack = useCallback((trackId: TrackId) => {
-    setActiveTrackId(trackId);
-    audioEngine.enterTrack(trackId);
-    setPhase("track");
-  }, []);
+  const handleEnterTrack = useCallback(
+    (trackId: TrackId) => {
+      audioEngine.enterTrack(trackId);
+      runShutterTransition("cinema", () => {
+        setActiveTrackId(trackId);
+        setPhase("track");
+      });
+    },
+    [runShutterTransition]
+  );
 
   const handleBackToIndex = useCallback(() => {
     audioEngine.silenceAll();
-    setPhase("index");
-  }, []);
+    runShutterTransition("crimson", () => {
+      setPhase("index");
+    });
+  }, [runShutterTransition]);
 
   const handleEnterOutro = useCallback(() => {
     audioEngine.enterOutro();
-    setPhase("outro");
-  }, []);
+    runShutterTransition("cinema", () => {
+      setPhase("outro");
+    });
+  }, [runShutterTransition]);
 
   const handleRestartPrologue = useCallback(() => {
     audioEngine.silenceAll();
-    setPrologueKey((k) => k + 1);
-    setPhase("prologue");
-  }, []);
+    runShutterTransition("crimson", () => {
+      setPrologueKey((k) => k + 1);
+      setPhase("prologue");
+    });
+  }, [runShutterTransition]);
 
   const handleToggleMute = useCallback(() => {
     setMuted(audioEngine.toggleMute());
@@ -104,6 +154,7 @@ export default function HomePage() {
         />
       )}
 
+      <EditorialShutter phase={shutterPhase} tone={shutterTone} />
       <div aria-hidden="true" className="film-grain-overlay" />
     </main>
   );

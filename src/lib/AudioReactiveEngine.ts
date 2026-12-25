@@ -112,10 +112,13 @@ class AudioReactiveEngine {
     this.masterGain = ctx.createGain();
     this.masterGain.gain.value = this.muted ? 0 : 0.94;
 
-    this.analyser = ctx.createAnalyser();
-    this.analyser.fftSize = 256;
-    this.analyser.smoothingTimeConstant = 0.8;
-    this.fftData = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
+    if (!this.analyser) {
+      this.analyser = ctx.createAnalyser();
+      this.analyser.fftSize = 256;
+      this.analyser.smoothingTimeConstant = 0.8;
+      this.fftData = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
+      this.analyser.connect(ctx.destination);
+    }
 
     // Dry + subtle analog saturation bus
     this.filterNode.connect(this.masterGain);
@@ -124,7 +127,6 @@ class AudioReactiveEngine {
     this.shaperWet.connect(this.masterGain);
 
     this.masterGain.connect(this.analyser);
-    this.analyser.connect(ctx.destination);
 
     for (const track of TRACK_MANIFEST) {
       const audio = new Audio();
@@ -198,12 +200,20 @@ class AudioReactiveEngine {
     const buf = this.e6Buffer ?? (await this.preloadE6Sample());
     if (!buf) return;
 
+    if (!this.analyser) {
+      this.analyser = ctx.createAnalyser();
+      this.analyser.fftSize = 256;
+      this.analyser.smoothingTimeConstant = 0.8;
+      this.fftData = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
+      this.analyser.connect(ctx.destination);
+    }
+
     const src = ctx.createBufferSource();
     src.buffer = buf;
     const g = ctx.createGain();
     g.gain.setValueAtTime(this.muted ? 0 : 0.94, ctx.currentTime);
     src.connect(g);
-    g.connect(ctx.destination);
+    g.connect(this.analyser);
     src.start(0);
   }
 
@@ -419,6 +429,20 @@ class AudioReactiveEngine {
       if (!audio.paused) count++;
     });
     return count;
+  }
+
+  /** Read-only waveform helper for the live E6 oscilloscope */
+  public getTimeDomainData(target: Uint8Array<ArrayBuffer>): boolean {
+    if (!this.analyser) return false;
+    this.analyser.getByteTimeDomainData(target);
+    return true;
+  }
+
+  /** Read-only FFT spectrum helper for the live editorial audio meter */
+  public getFrequencyData(target: Uint8Array<ArrayBuffer>): boolean {
+    if (!this.analyser) return false;
+    this.analyser.getByteFrequencyData(target);
+    return true;
   }
 
   public getFrameMetrics(): FrameMetrics {

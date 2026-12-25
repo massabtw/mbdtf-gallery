@@ -15,6 +15,13 @@ export interface TrackCuePoints {
   previewSec: number;
 }
 
+export interface TrackCredits {
+  duration: string;
+  producers: string;
+  sample: string;
+  visualNote: string;
+}
+
 export interface TrackManifestItem {
   id: TrackId;
   indexLabel: string; // "01" .. "06"
@@ -24,6 +31,7 @@ export interface TrackManifestItem {
   audio: string;
   interactionHint: string;
   cuePoints: TrackCuePoints;
+  credits: TrackCredits;
 }
 
 export const OFFICIAL_COVER_ART = "/artwork/00-cover-official.jpg";
@@ -31,6 +39,20 @@ export const REAL_E6_SAMPLE_URL = "/audio/00-runaway-note.mp3";
 
 /** Dedicated normalized distorted vocoder outro cut (06:14 -> 08:55 of Runaway) */
 export const OUTRO_AUDIO_URL = "/audio/07-runaway-outro.mp3";
+
+export const OUTRO_CREDITS: TrackCredits = {
+  duration: "02:41",
+  producers: "Kanye West, Mike Dean",
+  sample: "Runaway Vocoder Coda",
+  visualNote: "Fênix desacelerada · Encerramento",
+};
+
+export const ALBUM_DOSSIER = {
+  release: "22 Nov 2010",
+  studio: "Avex Recording Studio, Honolulu",
+  artwork: "George Condo",
+  prompt: "Passe o cursor sobre uma faixa para prévia",
+} as const;
 
 /**
  * Single Source of Truth for the 6 album experiences.
@@ -53,6 +75,12 @@ export const TRACK_MANIFEST: readonly TrackManifestItem[] = [
       dropSec: 36.2,
       previewSec: 0.0,
     },
+    credits: {
+      duration: "09:08",
+      producers: "Kanye West, Emile Haynie, Jeff Bhasker, Mike Dean",
+      sample: "Pete Rock & C.L. Smooth · Rick James",
+      visualNote: "Dupla exposição 35mm · Segure para derreter",
+    },
   },
   {
     id: "dark-fantasy",
@@ -69,6 +97,12 @@ export const TRACK_MANIFEST: readonly TrackManifestItem[] = [
       dropSec: 24.8,
       previewSec: 24.8,
     },
+    credits: {
+      duration: "04:40",
+      producers: "RZA, Kanye West, No I.D., Jeff Bhasker, Mike Dean",
+      sample: "Mike Oldfield — In High Places",
+      visualNote: "Ascensão vertical em camadas · Coro tipográfico",
+    },
   },
   {
     id: "power",
@@ -82,6 +116,12 @@ export const TRACK_MANIFEST: readonly TrackManifestItem[] = [
       dropSec: 24.0,
       previewSec: 0.0,
     },
+    credits: {
+      duration: "04:52",
+      producers: "S1, Kanye West, Jeff Bhasker, Mike Dean",
+      sample: "King Crimson — 21st Century Schizoid Man",
+      visualNote: "Afresco de Marco Brambilla · Escultura de tempo",
+    },
   },
   {
     id: "all-of-the-lights",
@@ -94,6 +134,12 @@ export const TRACK_MANIFEST: readonly TrackManifestItem[] = [
       startSec: 0.0,
       dropSec: 6.2,
       previewSec: 6.2,
+    },
+    credits: {
+      duration: "04:59",
+      producers: "Kanye West, Jeff Bhasker",
+      sample: "Interlude (Elton John & Strings) → Brass Fanfare",
+      visualNote: "Abertura cinética · Prisma de cor noturno",
     },
   },
   {
@@ -112,6 +158,12 @@ export const TRACK_MANIFEST: readonly TrackManifestItem[] = [
       dropSec: 173.5,
       previewSec: 173.5,
     },
+    credits: {
+      duration: "05:52",
+      producers: "Bink!, Mike Dean",
+      sample: "Smokey Robinson — Will You Love Me Tomorrow",
+      visualNote: "Solo de Mike Dean · Tinta a óleo sobre velas",
+    },
   },
   {
     id: "lost-in-the-world",
@@ -128,6 +180,12 @@ export const TRACK_MANIFEST: readonly TrackManifestItem[] = [
       startSec: 52.0,
       dropSec: 58.2,
       previewSec: 52.0,
+    },
+    credits: {
+      duration: "04:16",
+      producers: "Kanye West, Jeff Bhasker",
+      sample: "Bon Iver — Woods · Gil Scott-Heron",
+      visualNote: "Queima física de película P&B revelando o fogo",
     },
   },
 ];
