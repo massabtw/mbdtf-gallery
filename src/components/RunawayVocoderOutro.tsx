@@ -117,14 +117,17 @@ export function RunawayVocoderOutro({
         }}
       />
 
-      {/* Guaranteed high-contrast dark backing plate for 100% legible typography */}
+      {/* Seamless fullscreen radial dark backing for 100% legible typography (zero rectangular edge) */}
       <div
-        className="relative z-20 flex flex-col items-center text-center gap-6 md:gap-7 px-8 py-10 max-w-2xl"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-10"
         style={{
           background:
-            "radial-gradient(ellipse at center, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.62) 62%, transparent 100%)",
+            "radial-gradient(ellipse 46% 52% at 50% 50%, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.68) 54%, transparent 100%)",
         }}
-      >
+      />
+
+      <div className="relative z-20 flex flex-col items-center text-center gap-6 md:gap-7 px-8 py-10 max-w-2xl">
         <div className="w-40 md:w-48 aspect-square overflow-hidden shadow-[0_28px_90px_rgba(0,0,0,0.98),0_0_1px_rgba(244,239,230,0.22)]">
           <img
             src={OFFICIAL_COVER_ART}

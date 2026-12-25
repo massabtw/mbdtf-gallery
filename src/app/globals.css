@@ -33,37 +33,39 @@
   }
 }
 
-/* Pure borderless editorial hairline link */
-.portal-link {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  background: transparent;
-  border: 0;
-  padding: 0 0 4px 0;
-  cursor: pointer;
-  transition: color 300ms ease, opacity 300ms ease;
-}
+@layer components {
+  /* Pure borderless editorial hairline link */
+  .portal-link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    background: transparent;
+    border: 0;
+    padding: 0 0 4px 0;
+    cursor: pointer;
+    transition: color 300ms ease, opacity 300ms ease;
+  }
 
-.portal-link::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 100%;
-  height: 1px;
-  background-color: currentColor;
-  transform: scaleX(0);
-  transform-origin: left;
-  opacity: 0.72;
-  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease;
-}
+  .portal-link::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 1px;
+    background-color: currentColor;
+    transform: scaleX(0);
+    transform-origin: left;
+    opacity: 0.72;
+    transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease;
+  }
 
-.portal-link:hover::after,
-.portal-link[data-active="true"]::after {
-  transform: scaleX(1);
-  opacity: 0.95;
+  .portal-link:hover::after,
+  .portal-link[data-active="true"]::after {
+    transform: scaleX(1);
+    opacity: 0.95;
+  }
 }
 
 /* Subtle 35mm organic film grain overlay */

@@ -23,7 +23,7 @@ export const runawayDoubleExposureFragmentShader = /* glsl */ `
 
   void main() {
     float screenAspect = uResolution.x / max(uResolution.y, 1.0);
-    vec2 trailSample = texture2D(uTrailTex, vUv).rgb;
+    vec3 trailSample = texture2D(uTrailTex, vUv).rgb;
     float trailMask = clamp(trailSample.b, 0.0, 1.0);
 
     // Liquid gold heat wave distortion when holding click

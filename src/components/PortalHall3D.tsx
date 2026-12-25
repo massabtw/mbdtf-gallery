@@ -600,7 +600,7 @@ export function PortalHall3D({
       <button
         type="button"
         onClick={onEnterOutro}
-        className="fixed bottom-7 right-7 z-30 portal-link font-sans text-[10px] font-light uppercase tracking-[0.28em] text-[#EAE3D5]/45 hover:text-[#D4AF37]"
+        className="fixed bottom-7 right-7 z-40 portal-link font-sans text-[10px] font-light uppercase tracking-[0.28em] text-[#EAE3D5]/68 hover:text-[#D4AF37]"
       >
         OUTRO · RUNAWAY
       </button>
