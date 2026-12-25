@@ -21,6 +21,13 @@ const AOTL_HORN_CREDITS: ReadonlyArray<{ start: number; end: number; text: strin
   { start: 13.5, end: 15.6, text: "MY BEAUTIFUL DARK TWISTED FANTASY" },
 ];
 
+// Three curated cinema lighting moods for All of the Lights (smoothly lerped ~0.6s on click)
+const AOTL_PALETTES: ReadonlyArray<readonly [number, number, number]> = [
+  [0.82, 0.08, 0.14], // 0: Carmesim Urbano
+  [0.10, 0.34, 0.92], // 1: Azul Cobalto Noturno
+  [0.94, 0.48, 0.12], // 2: Âmbar Sódio
+];
+
 function smoothFade(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(0.0001, edge1 - edge0)));
   return t * t * (3 - 2 * t);
@@ -158,6 +165,7 @@ export function InteractiveTrackCanvas({
       uShockOrigin: { value: new THREE.Vector2(0.5, 0.5) },
       uShockTime: { value: 10 },
       uPaletteIndex: { value: 0 },
+      uPaletteColor: { value: new THREE.Vector3(...AOTL_PALETTES[0]) },
       uMediaAspectA: { value: 16 / 9 },
       uMediaAspectB: { value: 16 / 9 },
     };
@@ -192,6 +200,8 @@ export function InteractiveTrackCanvas({
     let dropTriggerPerf = 0;
     let shockPerf = -10000;
     let powerRateSmooth = 1.0;
+    const paletteTarget = new THREE.Vector3(...AOTL_PALETTES[0]);
+    paletteRef.current = 0;
     let disposed = false;
     activeCreditRef.current = null;
 
@@ -215,15 +225,15 @@ export function InteractiveTrackCanvas({
         : isRunaway
           ? force ? 112 : Math.min(114, 68 + speed * 520)
           : isOil
-            ? Math.min(82, 34 + speed * 480)
+            ? force ? 96 : Math.min(102, 56 + speed * 540)
             : force ? 56 : Math.min(72, 26 + speed * 420);
 
-      const rVal = Math.max(0, Math.min(255, Math.round(128 + dx * (isOil ? 2400 : 1800))));
-      const gVal = Math.max(0, Math.min(255, Math.round(128 + dy * (isOil ? 2400 : 1800))));
+      const rVal = Math.max(0, Math.min(255, Math.round(128 + dx * (isOil ? 3600 : 1800))));
+      const gVal = Math.max(0, Math.min(255, Math.round(128 + dy * (isOil ? 3600 : 1800))));
 
       const grad = trailCtx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-      const coreAlpha = isBurn ? 0.92 : isRunaway ? 0.88 : isOil ? 0.85 : 0.72;
-      const midAlpha = isBurn ? 0.62 : isRunaway ? 0.56 : 0.38;
+      const coreAlpha = isBurn ? 0.92 : isOil ? 0.92 : isRunaway ? 0.88 : 0.72;
+      const midAlpha = isBurn ? 0.62 : isOil ? 0.64 : isRunaway ? 0.56 : 0.38;
       grad.addColorStop(0, `rgba(${rVal}, ${gVal}, 255, ${coreAlpha})`);
       grad.addColorStop(0.55, `rgba(${rVal}, ${gVal}, 240, ${midAlpha})`);
       grad.addColorStop(1, "rgba(128, 128, 0, 0.0)");
@@ -296,8 +306,10 @@ export function InteractiveTrackCanvas({
       paintTrail(nx, ny, 0, 0, true);
 
       if (track.id === "all-of-the-lights") {
-        paletteRef.current = (paletteRef.current + 1) % 3;
+        paletteRef.current = (paletteRef.current + 1) % AOTL_PALETTES.length;
         uniforms.uPaletteIndex.value = paletteRef.current;
+        const [pr, pg, pb] = AOTL_PALETTES[paletteRef.current];
+        paletteTarget.set(pr, pg, pb);
       }
     };
 
@@ -418,15 +430,20 @@ export function InteractiveTrackCanvas({
         }
       }
 
-      // Fade trail canvas: cumulative on LITW burn, slow persistent decay on Runaway (~0.984) & Devil oil
+      // Smooth ~0.6s atmospheric palette transition for All of the Lights
+      if (track.id === "all-of-the-lights") {
+        uniforms.uPaletteColor.value.lerp(paletteTarget, 0.075);
+      }
+
+      // Fade trail canvas: cumulative on LITW burn, thick lingering impasto on Devil (~0.988), persistent on Runaway (~0.984)
       if (trailCtx) {
         if (track.id !== "lost-in-the-world") {
           trailCtx.globalCompositeOperation = "source-over";
           const fadeAlpha =
-            track.id === "runaway"
-              ? 0.016
-              : track.id === "devil-in-a-new-dress"
-                ? 0.025
+            track.id === "devil-in-a-new-dress"
+              ? 0.012
+              : track.id === "runaway"
+                ? 0.016
                 : 0.036;
           trailCtx.fillStyle = `rgba(128, 128, 0, ${fadeAlpha})`;
           trailCtx.fillRect(0, 0, TRAIL_W, TRAIL_H);
