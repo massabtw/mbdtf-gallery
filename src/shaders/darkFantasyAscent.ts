@@ -4,15 +4,15 @@ export const darkFantasyAscentFragmentShader = /* glsl */ `
   precision highp float;
 
   uniform sampler2D uVideoA; // Misty crimson forest run
-  uniform sampler2D uVideoB; // Meteor + crimson parade
-  uniform sampler2D uTextMask; // Offscreen Bodoni Moda knockout text mask
+  uniform sampler2D uVideoB; // Night sports car + fiery crash road (zero pointed hood)
+  uniform sampler2D uTextMask; // Archivo ExtraBold knockout text mask ("CAN WE GET MUCH HIGHER?")
   uniform vec2 uResolution;
   uniform vec2 uMouse;
   uniform float uTime;
   uniform float uBass;
   uniform float uMid;
-  uniform float uAscent; // 0..1 vertical ascent controlled by wheel/drag
-  uniform float uKnockoutAlpha; // 0..1 window at dropSec ("CAN WE GET MUCH HIGHER?")
+  uniform float uAscent; // 0..1 continuous vertical scroll cross-blend (ZERO black void!)
+  uniform float uKnockoutAlpha; // 0..1 window at dropSec or click
   uniform float uMediaAspectA;
   uniform float uMediaAspectB;
 
@@ -22,50 +22,42 @@ export const darkFantasyAscentFragmentShader = /* glsl */ `
 
   void main() {
     float screenAspect = uResolution.x / max(uResolution.y, 1.0);
-    vec2 par = (uMouse - 0.5) * 0.032;
+    vec2 par = (uMouse - 0.5) * 0.026;
 
-    // Parallax vertical ascent across layers: forest -> meteor/parade -> golden sky zenith
-    vec2 uvA = coverUv(vUv + vec2(par.x * 0.8, (uAscent - 0.25) * 0.14 + par.y * 0.7), uMediaAspectA, screenAspect);
-    vec2 uvB = coverUv(vUv + vec2(par.x * 1.6, (uAscent - 0.65) * 0.18 + par.y * 1.3), uMediaAspectB, screenAspect);
+    // Slight zoom-in + bounded vertical parallax so frame is 100% filled at every scroll position (0..1)
+    float zoomA = 0.90 - uAscent * 0.06;
+    float zoomB = 0.96 - (1.0 - uAscent) * 0.06;
+
+    vec2 pA = (vUv - 0.5) * zoomA + 0.5 + vec2(par.x * 0.8, (uAscent - 0.5) * 0.075 + par.y * 0.6);
+    vec2 pB = (vUv - 0.5) * zoomB + 0.5 + vec2(par.x * 1.3, (uAscent - 0.5) * 0.095 + par.y * 0.9);
+
+    vec2 uvA = coverUv(pA, uMediaAspectA, screenAspect);
+    vec2 uvB = coverUv(pB, uMediaAspectB, screenAspect);
 
     vec3 forest = texture2D(uVideoA, uvA).rgb;
-    vec3 meteor = texture2D(uVideoB, uvB).rgb;
+    vec3 roadMeteor = texture2D(uVideoB, uvB).rgb;
 
-    // Crimson velvet mist lower layer
-    float mistNoise = fbm2D(vec2(vUv.x * 2.5 + uTime * 0.08, vUv.y * 2.2 - uAscent * 1.4));
-    vec3 crimsonMist = mix(vec3(0.06, 0.01, 0.015), vec3(0.46, 0.04, 0.06), mistNoise);
+    // Continuous smooth cross-blend from forest (0.0) to night car & fiery road (1.0)
+    float blend = smoothstep(0.08, 0.92, uAscent);
+    vec3 scene = mix(forest, roadMeteor, blend);
 
-    // Golden sky zenith upper layer
-    float skyGrad = smoothstep(0.15, 0.95, vUv.y + uAscent * 0.35);
-    vec3 skyCol = mix(vec3(0.28, 0.05, 0.06), vec3(0.95, 0.72, 0.28), pow(skyGrad, 1.5)) * (0.65 + mistNoise * 0.55);
+    // Subtle rich crimson twilight tint
+    float haze = fbm2D(vec2(vUv.x * 2.2 + uTime * 0.06, vUv.y * 2.0 - uAscent * 0.9));
+    scene += vec3(0.28, 0.02, 0.04) * haze * 0.14;
+    scene *= 1.0 + uBass * 0.12;
 
-    // Smooth vertical crossfade between forest and meteor/parade based on ascent
-    float meteorMix = smoothstep(0.18, 0.68, uAscent + sin(uTime * 0.18) * 0.08);
-    vec3 scene = mix(forest, meteor, meteorMix);
-
-    // Infuse crimson mist at bottom and golden zenith glow at top
-    float mistMask = (1.0 - smoothstep(0.0, 0.55, vUv.y)) * (1.0 - uAscent * 0.7);
-    scene = mix(scene, crimsonMist, mistMask * 0.42);
-    float zenithMask = smoothstep(0.62, 1.0, uAscent) * smoothstep(0.2, 1.0, vUv.y);
-    scene = mix(scene, skyCol, zenithMask * 0.52);
-
-    // Audio-reactive crimson-gold lift
-    scene *= 1.0 + uBass * 0.16;
-
-    // Knockout Typography Window at dropSec ("CAN WE GET MUCH HIGHER?")
+    // Crisp Archivo ExtraBold knockout typography window ("CAN WE GET MUCH HIGHER?")
     if (uKnockoutAlpha > 0.005) {
       float mask = texture2D(uTextMask, vUv).r;
-      // Blazing fiery composite visible INSIDE the giant Bodoni Moda letters
-      vec3 blaze = mix(meteor * 1.35, vec3(1.0, 0.68, 0.22), 0.38) * (1.15 + uBass * 0.45);
-      // Dark obsidian border outside the letters so letterforms punch like cinema title cards
-      vec3 outer = scene * 0.22;
-      vec3 knockout = mix(outer, blaze, mask);
+      vec3 innerFire = mix(roadMeteor * 1.35, forest * 1.25, 0.35) * (1.12 + uBass * 0.25);
+      vec3 darkPlate = vec3(0.035, 0.03, 0.03);
+      vec3 knockout = mix(darkPlate, innerFire, mask);
       scene = mix(scene, knockout, uKnockoutAlpha);
     }
 
-    float vig = softVignette(vUv, 0.3, 0.96);
-    scene *= mix(0.4, 1.06, vig);
-    scene += filmGrain35mm(gl_FragCoord.xy, uTime);
+    float vig = softVignette(vUv, 0.34, 0.96);
+    scene *= mix(0.46, 1.04, vig);
+    scene += filmGrain35mm(gl_FragCoord.xy, uTime) * 0.75;
 
     gl_FragColor = vec4(scene, 1.0);
   }

@@ -30,8 +30,8 @@ const TRAIL_H = 288;
 
 function createKnockoutTextCanvas(text: string): HTMLCanvasElement {
   const c = document.createElement("canvas");
-  c.width = 1280;
-  c.height = 720;
+  c.width = 1600;
+  c.height = 900;
   const ctx = c.getContext("2d");
   if (!ctx) return c;
   ctx.fillStyle = "#000000";
@@ -39,10 +39,10 @@ function createKnockoutTextCanvas(text: string): HTMLCanvasElement {
   ctx.fillStyle = "#ffffff";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = '700 108px "Bodoni Moda", Georgia, serif';
+  ctx.font = '800 148px "Archivo", ui-sans-serif, system-ui, sans-serif';
 
   const lines = text.split("\n");
-  const lineHeight = 122;
+  const lineHeight = 148;
   const startY = c.height * 0.5 - ((lines.length - 1) * lineHeight) * 0.5;
   lines.forEach((ln, i) => {
     ctx.fillText(ln, c.width * 0.5, startY + i * lineHeight);
@@ -57,6 +57,7 @@ export function InteractiveTrackCanvas({
   const track = useMemo(() => getTrackById(trackId), [trackId]);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [burnRatio, setBurnRatio] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
   const [kineticPhrase, setKineticPhrase] = useState<string | null>(null);
   const [phrasePos, setPhrasePos] = useState({ x: 50, y: 50 });
   const phraseIdxRef = useRef(0);
@@ -200,6 +201,7 @@ export function InteractiveTrackCanvas({
     let dropPulse = 0;
     let lastDroppedFlag = false;
     let dropTriggerPerf = 0;
+    let clickKnockoutPerf = -10000;
     let shockPerf = -10000;
     let disposed = false;
 
@@ -271,15 +273,19 @@ export function InteractiveTrackCanvas({
     };
 
     const onPointerDown = (e: PointerEvent) => {
+      if (e.button === 2) return;
       if ((e.target as HTMLElement | null)?.closest("button, a")) return;
       isHolding = true;
+      setIsDragging(true);
       const nx = Math.max(0, Math.min(1, e.clientX / Math.max(window.innerWidth, 1)));
       const ny = Math.max(0, Math.min(1, 1 - e.clientY / Math.max(window.innerHeight, 1)));
       uniforms.uShockOrigin.value.set(nx, ny);
       shockPerf = performance.now();
       paintTrail(nx, ny, 0, 0, true);
 
-      // Click cycles neon prism palette on All of the Lights (no harsh strobing)
+      if (track.id === "dark-fantasy") {
+        clickKnockoutPerf = performance.now();
+      }
       if (track.id === "all-of-the-lights") {
         paletteRef.current = (paletteRef.current + 1) % 3;
         uniforms.uPaletteIndex.value = paletteRef.current;
@@ -288,6 +294,7 @@ export function InteractiveTrackCanvas({
 
     const onPointerUp = () => {
       isHolding = false;
+      setIsDragging(false);
     };
 
     const onWheel = (e: WheelEvent) => {
@@ -346,21 +353,15 @@ export function InteractiveTrackCanvas({
       // Smooth ascent (Dark Fantasy)
       ascentSmooth += (ascentTarget - ascentSmooth) * 0.08;
 
-      // POWER 2.5D baroque time sculpture (fluid playbackRate + gentle horizontal drag scrub)
+      // POWER responsive 2.5D time sculpture: left = 0.2x slow-mo, center = 1.0x, right = 2.2x
       if (track.id === "power") {
-        const targetRate = 0.35 + mouse.x * 1.5;
-        if (Math.abs(videoA.playbackRate - targetRate) > 0.04) {
-          videoA.playbackRate = Math.max(0.35, Math.min(1.85, targetRate));
-        }
-        if (isHolding && Number.isFinite(videoA.duration) && videoA.duration > 0) {
-          const desiredT = Math.max(0.05, Math.min(videoA.duration - 0.1, mouse.x * videoA.duration));
-          if (Math.abs(videoA.currentTime - desiredT) > 0.18) {
-            try {
-              videoA.currentTime = desiredT;
-            } catch {
-              // ignore decode lag
-            }
-          }
+        const targetRate =
+          mouse.x < 0.5
+            ? 0.2 + (mouse.x / 0.5) * 0.8
+            : 1.0 + ((mouse.x - 0.5) / 0.5) * 1.2;
+        const clampedRate = Math.max(0.2, Math.min(2.2, targetRate));
+        if (Math.abs(videoA.playbackRate - clampedRate) > 0.02) {
+          videoA.playbackRate = clampedRate;
         }
       }
 
@@ -390,14 +391,20 @@ export function InteractiveTrackCanvas({
         }
       }
 
-      // Dark Fantasy 2.8s knockout typography window ("CAN WE GET MUCH HIGHER?")
+      // Dark Fantasy knockout typography window ("CAN WE GET MUCH HIGHER?") at dropSec or brief click flash
       let knockoutAlpha = 0;
-      if (track.id === "dark-fantasy" && dropTriggerPerf > 0) {
-        const dt = (now - dropTriggerPerf) * 0.001;
-        if (dt >= 0 && dt < 2.8) {
-          const fadeIn = Math.min(1, dt / 0.25);
-          const fadeOut = Math.min(1, (2.8 - dt) / 0.65);
-          knockoutAlpha = fadeIn * fadeOut;
+      if (track.id === "dark-fantasy") {
+        if (dropTriggerPerf > 0) {
+          const dt = (now - dropTriggerPerf) * 0.001;
+          if (dt >= 0 && dt < 2.8) {
+            knockoutAlpha = Math.max(knockoutAlpha, Math.min(1, dt / 0.2) * Math.min(1, (2.8 - dt) / 0.6));
+          }
+        }
+        if (clickKnockoutPerf > 0) {
+          const ct = (now - clickKnockoutPerf) * 0.001;
+          if (ct >= 0 && ct < 1.5) {
+            knockoutAlpha = Math.max(knockoutAlpha, Math.min(1, ct / 0.14) * Math.min(1, (1.5 - ct) / 0.45));
+          }
         }
       }
 
@@ -464,10 +471,18 @@ export function InteractiveTrackCanvas({
     };
   }, [track]);
 
+  const cursorClass =
+    track.id === "dark-fantasy" || track.id === "devil-in-a-new-dress" || track.id === "power"
+      ? isDragging
+        ? "cursor-grabbing"
+        : "cursor-grab"
+      : "cursor-crosshair";
+
   return (
     <div
       data-track-canvas={track.id}
-      className="fixed inset-0 z-10 h-screen w-screen overflow-hidden bg-[#050404]"
+      onContextMenu={(e) => e.preventDefault()}
+      className={`fixed inset-0 z-10 h-screen w-screen overflow-hidden bg-[#090808] select-none ${cursorClass}`}
     >
       <div ref={mountRef} className="absolute inset-0" />
 
