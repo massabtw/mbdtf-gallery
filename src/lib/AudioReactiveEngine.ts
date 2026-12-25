@@ -37,6 +37,41 @@ function makeWarmCurve(amount = 24): Float32Array<ArrayBuffer> {
   return curve;
 }
 
+/** Procedural warm concert-hall stereo impulse response (3.4s) for lush acoustic piano sustain */
+function createConcertHallIR(ctx: AudioContext, durationSec = 3.4): AudioBuffer {
+  const sampleRate = ctx.sampleRate;
+  const length = Math.floor(sampleRate * durationSec);
+  const ir = ctx.createBuffer(2, length, sampleRate);
+
+  // Simple deterministic LCG + 1-pole lowpass damping inside IR so tail is velvety, never metallic
+  let seed = 0x51a7f31;
+  const nextNoise = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed / 0xffffffff) * 2 - 1;
+  };
+
+  for (let ch = 0; ch < 2; ch++) {
+    const data = ir.getChannelData(ch);
+    let lp = 0;
+    const preDelaySamples = Math.floor(sampleRate * (ch === 0 ? 0.014 : 0.019));
+    for (let i = 0; i < length; i++) {
+      if (i < preDelaySamples) {
+        data[i] = 0;
+        continue;
+      }
+      const t = (i - preDelaySamples) / (length - preDelaySamples);
+      // Smooth attack bloom (25ms) + natural exponential hall decay
+      const attack = Math.min(1, (i - preDelaySamples) / (sampleRate * 0.025));
+      const decay = Math.pow(1 - t, 2.85) * Math.exp(-t * 1.45);
+      // Progressive high-frequency air absorption
+      const alpha = 0.24 - t * 0.14;
+      lp += alpha * (nextNoise() - lp);
+      data[i] = lp * attack * decay * 1.65;
+    }
+  }
+  return ir;
+}
+
 class AudioReactiveEngine {
   private ctx: AudioContext | null = null;
   private elements = new Map<AudioChannelId, HTMLAudioElement>();
@@ -50,6 +85,10 @@ class AudioReactiveEngine {
 
   private e6Buffer: AudioBuffer | null = null;
   private e6Promise: Promise<AudioBuffer | null> | null = null;
+  private e6ReverbConvolver: ConvolverNode | null = null;
+  private e6ReverbFilter: BiquadFilterNode | null = null;
+  private e6DryBus: GainNode | null = null;
+  private e6WetBus: GainNode | null = null;
 
   private initialized = false;
   private muted = false;
@@ -208,13 +247,45 @@ class AudioReactiveEngine {
       this.analyser.connect(ctx.destination);
     }
 
+    if (!this.e6ReverbConvolver || !this.e6ReverbFilter || !this.e6DryBus || !this.e6WetBus) {
+      this.e6DryBus = ctx.createGain();
+      this.e6DryBus.gain.value = 0.85;
+      this.e6DryBus.connect(this.analyser);
+
+      this.e6WetBus = ctx.createGain();
+      this.e6WetBus.gain.value = 0.65;
+
+      this.e6ReverbConvolver = ctx.createConvolver();
+      this.e6ReverbConvolver.buffer = createConcertHallIR(ctx, 3.4);
+
+      this.e6ReverbFilter = ctx.createBiquadFilter();
+      this.e6ReverbFilter.type = "lowpass";
+      this.e6ReverbFilter.frequency.value = 2600;
+      this.e6ReverbFilter.Q.value = 0.7;
+
+      this.e6WetBus.connect(this.e6ReverbConvolver);
+      this.e6ReverbConvolver.connect(this.e6ReverbFilter);
+      this.e6ReverbFilter.connect(this.analyser);
+    }
+
+    const now = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(this.muted ? 0 : 0.94, ctx.currentTime);
-    src.connect(g);
-    g.connect(this.analyser);
-    src.start(0);
+
+    // Dedicated voice envelope: immediate attack, natural hold, smooth exponential release before EOF (zero click/cut)
+    const voiceGain = ctx.createGain();
+    const peakGain = this.muted ? 0.0001 : 1.0;
+    const holdUntil = Math.min(1.05, buf.duration * 0.66);
+    const fadeEnd = Math.min(1.80, Math.max(holdUntil + 0.14, buf.duration - 0.035));
+
+    voiceGain.gain.setValueAtTime(peakGain, now);
+    voiceGain.gain.setValueAtTime(peakGain, now + holdUntil);
+    voiceGain.gain.exponentialRampToValueAtTime(0.0001, now + fadeEnd);
+
+    src.connect(voiceGain);
+    voiceGain.connect(this.e6DryBus);
+    voiceGain.connect(this.e6WetBus);
+    src.start(now);
   }
 
   private pauseOthers(keepId: AudioChannelId | null): void {

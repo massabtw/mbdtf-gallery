@@ -195,10 +195,6 @@ export function EditorialTrackIndex({
           MY BEAUTIFUL DARK TWISTED FANTASY
         </span>
 
-        <span className="hidden md:inline font-sans text-[11px] font-medium tracking-[0.04em] text-[#F5F2EB]/65">
-          EXPOSIÇÃO INTERATIVA · 01 — 07
-        </span>
-
         <div className="flex items-center gap-6">
           <button
             type="button"
@@ -260,7 +256,7 @@ export function EditorialTrackIndex({
                     </div>
                     <div className="hidden sm:block">
                       <dt className="text-[10px] font-medium tracking-[0.06em] text-[#F5F2EB]/50">
-                        EXPERIÊNCIA
+                        NOTAS
                       </dt>
                       <dd className="mt-0.5 text-[#F5F2EB]/85">
                         {activeRow.credits.visualNote}
