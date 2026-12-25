@@ -33,6 +33,7 @@ export default function HomePage() {
   }, []);
 
   const handleEnterOutro = useCallback(() => {
+    audioEngine.enterOutro();
     setPhase("outro");
   }, []);
 

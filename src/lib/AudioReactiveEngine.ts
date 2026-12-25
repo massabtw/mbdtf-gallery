@@ -2,13 +2,14 @@
 
 import {
   getTrackById,
+  OUTRO_AUDIO_URL,
   REAL_E6_SAMPLE_URL,
-  RUNAWAY_OUTRO_VOCODER_SEC,
   TRACK_MANIFEST,
   type TrackId,
 } from "@/data/manifest";
 
 export type EngineMode = "idle" | "hallPreview" | "activeTrack" | "outro";
+type AudioChannelId = TrackId | "outro";
 
 export interface FrameMetrics {
   bass: number;
@@ -38,8 +39,8 @@ function makeWarmCurve(amount = 24): Float32Array<ArrayBuffer> {
 
 class AudioReactiveEngine {
   private ctx: AudioContext | null = null;
-  private elements = new Map<TrackId, HTMLAudioElement>();
-  private gains = new Map<TrackId, GainNode>();
+  private elements = new Map<AudioChannelId, HTMLAudioElement>();
+  private gains = new Map<AudioChannelId, GainNode>();
   private filterNode: BiquadFilterNode | null = null;
   private shaperNode: WaveShaperNode | null = null;
   private shaperWet: GainNode | null = null;
@@ -54,6 +55,7 @@ class AudioReactiveEngine {
   private muted = false;
   private mode: EngineMode = "idle";
   private activeTrackId: TrackId | null = null;
+  private activeChannelId: AudioChannelId | null = null;
   private holdMuffle = 0;
   private switchToken = 0;
   private trackStartedPerf = 0;
@@ -141,6 +143,22 @@ class AudioReactiveEngine {
       this.gains.set(track.id, gain);
     }
 
+    // Dedicated Runaway vocoder outro channel (starts directly at 0.0s, zero seek needed)
+    const outroAudio = new Audio();
+    outroAudio.src = OUTRO_AUDIO_URL;
+    outroAudio.crossOrigin = "anonymous";
+    outroAudio.loop = true;
+    outroAudio.preload = "none";
+
+    const outroSrc = ctx.createMediaElementSource(outroAudio);
+    const outroGain = ctx.createGain();
+    outroGain.gain.value = 0;
+    outroSrc.connect(outroGain);
+    outroGain.connect(this.filterNode);
+
+    this.elements.set("outro", outroAudio);
+    this.gains.set("outro", outroGain);
+
     this.initialized = true;
   }
 
@@ -189,7 +207,7 @@ class AudioReactiveEngine {
     src.start(0);
   }
 
-  private pauseOthers(keepId: TrackId | null): void {
+  private pauseOthers(keepId: AudioChannelId | null): void {
     const now = this.ctx?.currentTime ?? 0;
     this.elements.forEach((audio, id) => {
       if (id === keepId) return;
@@ -205,7 +223,7 @@ class AudioReactiveEngine {
   }
 
   private startTrackInternal(
-    trackId: TrackId,
+    channelId: AudioChannelId,
     nextMode: EngineMode,
     seekSeconds: number,
     targetGainVal: number,
@@ -219,18 +237,20 @@ class AudioReactiveEngine {
     }
 
     const token = ++this.switchToken;
+    const prevChannel = this.activeChannelId;
     this.mode = nextMode;
-    this.activeTrackId = trackId;
+    this.activeChannelId = channelId;
+    this.activeTrackId = channelId === "outro" ? null : channelId;
     this.activeCueStart = seekSeconds;
     this.trackStartedPerf = performance.now();
     this.hasSyncedCurrentPlay = false;
     this.holdMuffle = 0;
 
-    // 1. Synchronously silence & pause every other track (zero overlap guarantee!)
-    this.pauseOthers(trackId);
+    // 1. Synchronously silence & pause every other channel (zero overlap guarantee!)
+    this.pauseOthers(channelId);
 
-    const targetAudio = this.elements.get(trackId);
-    const targetGain = this.gains.get(trackId);
+    const targetAudio = this.elements.get(channelId);
+    const targetGain = this.gains.get(channelId);
     if (!targetAudio || !targetGain) return;
 
     const now = this.ctx.currentTime;
@@ -238,6 +258,23 @@ class AudioReactiveEngine {
     this.filterNode.frequency.setTargetAtTime(filterTargetHz, now, nextMode === "activeTrack" ? 0.14 : 0.08);
     this.filterNode.Q.setTargetAtTime(nextMode === "hallPreview" ? 1.15 : 0.7, now, 0.1);
     this.shaperWet.gain.setTargetAtTime(nextMode === "outro" ? 0.08 : 0, now, 0.12);
+
+    // If dedicated outro is already playing smoothly from hover preview, open filter & ramp volume seamlessly
+    const seamlessOutroHandoff =
+      channelId === "outro" &&
+      nextMode === "outro" &&
+      prevChannel === "outro" &&
+      !targetAudio.paused &&
+      targetAudio.readyState >= 2;
+
+    if (seamlessOutroHandoff) {
+      this.hasSyncedCurrentPlay = true;
+      const curGain = Math.max(0.05, targetGain.gain.value);
+      targetGain.gain.cancelScheduledValues(now);
+      targetGain.gain.setValueAtTime(curGain, now);
+      targetGain.gain.linearRampToValueAtTime(targetGainVal, now + fadeSec);
+      return;
+    }
 
     const runPlay = async () => {
       if (token !== this.switchToken) {
@@ -313,8 +350,14 @@ class AudioReactiveEngine {
   /** Spatial low-pass muffled echo (~580Hz, gain 0.38) while hovering on the Editorial Index */
   public enterHallPreview(trackId: TrackId): void {
     const track = getTrackById(trackId);
-    if (this.mode === "hallPreview" && this.activeTrackId === trackId) return;
+    if (this.mode === "hallPreview" && this.activeChannelId === trackId) return;
     this.startTrackInternal(trackId, "hallPreview", track.cuePoints.previewSec, 0.38, 580, 0.45);
+  }
+
+  /** Muffled low-pass hover preview for 07 OUTRO using dedicated 07-runaway-outro.mp3 from 0.0s */
+  public enterOutroPreview(): void {
+    if (this.mode === "hallPreview" && this.activeChannelId === "outro") return;
+    this.startTrackInternal("outro", "hallPreview", 0.0, 0.38, 580, 0.45);
   }
 
   /** Opens filter cleanly to 20kHz and enters track directly at its viral cue startSec */
@@ -323,15 +366,16 @@ class AudioReactiveEngine {
     this.startTrackInternal(trackId, "activeTrack", track.cuePoints.startSec, 0.94, 20000, 0.5);
   }
 
-  /** Distorted Runaway vocoder outro — open 20kHz filter, audible 0 -> 0.85 ramp over 1.0s */
+  /** Dedicated Runaway vocoder outro (/audio/07-runaway-outro.mp3 from 0.0s) — open 20kHz filter, gain 0.85 */
   public enterOutro(): void {
-    this.startTrackInternal("runaway", "outro", RUNAWAY_OUTRO_VOCODER_SEC, 0.85, 20000, 1.0);
+    this.startTrackInternal("outro", "outro", 0.0, 0.85, 20000, 0.85);
   }
 
   public silenceAll(): void {
     this.switchToken++;
     this.mode = "idle";
     this.activeTrackId = null;
+    this.activeChannelId = null;
     this.hasSyncedCurrentPlay = false;
     this.pauseOthers(null);
   }
@@ -383,7 +427,7 @@ class AudioReactiveEngine {
     m.activeTrackId = this.activeTrackId;
     m.isMuted = this.muted;
 
-    const activeEl = this.activeTrackId ? this.elements.get(this.activeTrackId) : null;
+    const activeEl = this.activeChannelId ? this.elements.get(this.activeChannelId) : null;
     if (activeEl && !activeEl.paused && activeEl.readyState >= 2) {
       m.currentTime = activeEl.currentTime || 0;
       m.isPlaying = true;

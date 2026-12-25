@@ -23,12 +23,14 @@ export function RunawayVocoderOutro({
   const phaseTwoRef = useRef(false);
 
   useEffect(() => {
-    // Explicitly start Runaway vocoder outro (20kHz open filter, gain 0 -> 0.85 over 1s)
-    audioEngine.enterOutro();
+    // Ensure dedicated Runaway vocoder outro is playing (07-runaway-outro.mp3 from 0.0s)
+    if (audioEngine.getFrameMetrics().mode !== "outro") {
+      audioEngine.enterOutro();
+    }
 
     const v = videoRef.current;
     if (v) {
-      v.playbackRate = 0.6;
+      v.playbackRate = 0.65;
       v.currentTime = 0;
       void v.play().catch(() => {});
     }
@@ -40,15 +42,15 @@ export function RunawayVocoderOutro({
       const m = audioEngine.getFrameMetrics();
       const elapsed = (now - startPerf) * 0.001;
 
-      if (!phaseTwoRef.current && elapsed >= 15) {
+      if (!phaseTwoRef.current && elapsed >= 16) {
         phaseTwoRef.current = true;
         setPhaseTwo(true);
       }
 
       if (fireWrapRef.current && !phaseTwoRef.current) {
-        const scale = 1.03 + elapsed * 0.004 + m.bass * 0.016;
-        const brightness = 0.62 + m.mid * 0.14;
-        fireWrapRef.current.style.transform = `scale(${Math.min(1.14, scale).toFixed(4)})`;
+        const scale = 1.03 + elapsed * 0.004 + m.bass * 0.018 + m.energy * 0.01;
+        const brightness = 0.62 + m.mid * 0.18 + m.energy * 0.06;
+        fireWrapRef.current.style.transform = `scale(${Math.min(1.15, scale).toFixed(4)})`;
         fireWrapRef.current.style.filter = `contrast(1.18) saturate(1.14) brightness(${brightness.toFixed(3)})`;
       }
 

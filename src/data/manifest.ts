@@ -29,8 +29,8 @@ export interface TrackManifestItem {
 export const OFFICIAL_COVER_ART = "/artwork/00-cover-official.jpg";
 export const REAL_E6_SAMPLE_URL = "/audio/00-runaway-note.mp3";
 
-/** Verified clean distorted vocoder + cello peak inside public/audio/01-runaway.mp3 (547.7s) */
-export const RUNAWAY_OUTRO_VOCODER_SEC = 382.0;
+/** Dedicated normalized distorted vocoder outro cut (06:14 -> 08:55 of Runaway) */
+export const OUTRO_AUDIO_URL = "/audio/07-runaway-outro.mp3";
 
 /**
  * Single Source of Truth for the 6 album experiences.

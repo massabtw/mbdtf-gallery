@@ -73,7 +73,7 @@ export function EditorialTrackIndex({
     setHoveredKey(row.key);
     setActiveVideoSrc(row.previewVideo);
     if (row.key === "outro") {
-      audioEngine.enterHallPreview("runaway");
+      audioEngine.enterOutroPreview();
     } else {
       audioEngine.enterHallPreview(row.key);
     }
