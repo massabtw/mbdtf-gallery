@@ -1,0 +1,379 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import * as THREE from "three";
+import { getTrackById, type TrackId } from "@/data/manifest";
+import { audioEngine } from "@/lib/AudioReactiveEngine";
+import { COMMON_VERTEX_SHADER } from "@/shaders/common";
+import { darkFantasyAscentFragmentShader } from "@/shaders/darkFantasyAscent";
+import { runawayDoubleExposureFragmentShader } from "@/shaders/runawayDoubleExposure";
+
+interface InteractiveTrackCanvasProps {
+  trackId: TrackId;
+  onGoToOutro?: () => void;
+}
+
+const TRAIL_W = 512;
+const TRAIL_H = 288;
+
+function createKnockoutTextCanvas(text: string): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = 1280;
+  c.height = 720;
+  const ctx = c.getContext("2d");
+  if (!ctx) return c;
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = '700 108px "Bodoni Moda", Georgia, serif';
+
+  const lines = text.split("\n");
+  const lineHeight = 122;
+  const startY = c.height * 0.5 - ((lines.length - 1) * lineHeight) * 0.5;
+  lines.forEach((ln, i) => {
+    ctx.fillText(ln, c.width * 0.5, startY + i * lineHeight);
+  });
+  return c;
+}
+
+export function InteractiveTrackCanvas({
+  trackId,
+  onGoToOutro,
+}: InteractiveTrackCanvasProps) {
+  const track = useMemo(() => getTrackById(trackId), [trackId]);
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const [burnRatio, setBurnRatio] = useState(0);
+
+  // Kept available for Track 06 burn completion CTA wired in Stage 10
+  void burnRatio;
+  void onGoToOutro;
+  void setBurnRatio;
+
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    const width = Math.max(window.innerWidth, 1);
+    const height = Math.max(window.innerHeight, 1);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: false,
+      alpha: false,
+      powerPreference: "high-performance",
+    });
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(width, height, false);
+    renderer.domElement.style.width = "100%";
+    renderer.domElement.style.height = "100%";
+    renderer.domElement.style.display = "block";
+    container.appendChild(renderer.domElement);
+
+    // Allocate strictly 1-2 video elements for the active track only (16GB RAM safe)
+    const createVideo = (src: string) => {
+      const v = document.createElement("video");
+      v.src = src;
+      v.crossOrigin = "anonymous";
+      v.muted = true;
+      v.playsInline = true;
+      v.loop = true;
+      v.preload = "auto";
+      void v.play().catch(() => {});
+      return v;
+    };
+
+    const videoA = createVideo(track.videos[0]);
+    const texA = new THREE.VideoTexture(videoA);
+    texA.minFilter = THREE.LinearFilter;
+    texA.magFilter = THREE.LinearFilter;
+    texA.colorSpace = THREE.SRGBColorSpace;
+
+    const videoB = track.videos[1] ? createVideo(track.videos[1]) : null;
+    const texB = videoB ? new THREE.VideoTexture(videoB) : texA;
+    if (videoB) {
+      texB.minFilter = THREE.LinearFilter;
+      texB.magFilter = THREE.LinearFilter;
+      texB.colorSpace = THREE.SRGBColorSpace;
+    }
+
+    // Persistent offscreen brush canvas (trail / smudge / burn depending on track)
+    const trailCanvas = document.createElement("canvas");
+    trailCanvas.width = TRAIL_W;
+    trailCanvas.height = TRAIL_H;
+    const trailCtx = trailCanvas.getContext("2d");
+    if (trailCtx) {
+      trailCtx.fillStyle = "rgb(128,128,0)";
+      trailCtx.fillRect(0, 0, TRAIL_W, TRAIL_H);
+    }
+    const trailTex = new THREE.CanvasTexture(trailCanvas);
+    trailTex.minFilter = THREE.LinearFilter;
+    trailTex.magFilter = THREE.LinearFilter;
+
+    // Offscreen Bodoni Moda knockout text mask (used on Dark Fantasy dropSec)
+    const textMaskCanvas = createKnockoutTextCanvas("CAN WE GET\nMUCH HIGHER?");
+    const textMaskTex = new THREE.CanvasTexture(textMaskCanvas);
+    textMaskTex.minFilter = THREE.LinearFilter;
+    textMaskTex.magFilter = THREE.LinearFilter;
+
+    // Artwork overlay texture (used by Devil in a New Dress in Stage 10)
+    const loader = new THREE.TextureLoader();
+    let artTex: THREE.Texture | null = null;
+    loader.load(track.artwork, (t) => {
+      if (disposed) {
+        t.dispose();
+        return;
+      }
+      t.colorSpace = THREE.SRGBColorSpace;
+      artTex = t;
+      uniforms.uArtwork.value = t;
+    });
+
+    const uniforms = {
+      uVideoA: { value: texA },
+      uVideoB: { value: texB },
+      uTrailTex: { value: trailTex },
+      uTextMask: { value: textMaskTex },
+      uArtwork: { value: null as THREE.Texture | null },
+      uResolution: { value: new THREE.Vector2(width * dpr, height * dpr) },
+      uMouse: { value: new THREE.Vector2(0.5, 0.5) },
+      uVelocity: { value: 0 },
+      uTime: { value: 0 },
+      uBass: { value: 0 },
+      uMid: { value: 0 },
+      uTreble: { value: 0 },
+      uHold: { value: 0 },
+      uAscent: { value: 0.25 },
+      uDropPulse: { value: 0 },
+      uKnockoutAlpha: { value: 0 },
+      uHasDropped: { value: 0 },
+      uShockOrigin: { value: new THREE.Vector2(0.5, 0.5) },
+      uShockTime: { value: 10 },
+      uPaletteIndex: { value: 0 },
+      uMediaAspectA: { value: 16 / 9 },
+      uMediaAspectB: { value: 16 / 9 },
+    };
+
+    const pickFragmentShader = (id: TrackId): string => {
+      if (id === "dark-fantasy") return darkFantasyAscentFragmentShader;
+      return runawayDoubleExposureFragmentShader;
+    };
+
+    const geometry = new THREE.PlaneGeometry(2, 2);
+    const material = new THREE.ShaderMaterial({
+      vertexShader: COMMON_VERTEX_SHADER,
+      fragmentShader: pickFragmentShader(track.id),
+      uniforms,
+      depthTest: false,
+      depthWrite: false,
+    });
+    scene.add(new THREE.Mesh(geometry, material));
+
+    // Input state
+    const mouse = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5, px: 0.5, py: 0.5, vel: 0 };
+    let isHolding = false;
+    let holdRamp = 0;
+    let ascentTarget = 0.22;
+    let ascentSmooth = 0.22;
+    let dropPulse = 0;
+    let lastDroppedFlag = false;
+    let dropTriggerPerf = 0;
+    let shockPerf = -10000;
+    let disposed = false;
+
+    const paintTrail = (nx: number, ny: number, dx: number, dy: number, force = false) => {
+      if (!trailCtx) return;
+      const cx = nx * TRAIL_W;
+      const cy = (1 - ny) * TRAIL_H;
+      const speed = Math.hypot(dx, dy);
+      if (!force && speed < 0.001) return;
+
+      const radius = force ? 56 : Math.min(72, 26 + speed * 420);
+      const rVal = Math.max(0, Math.min(255, Math.round(128 + dx * 1800)));
+      const gVal = Math.max(0, Math.min(255, Math.round(128 + dy * 1800)));
+
+      const grad = trailCtx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+      grad.addColorStop(0, `rgba(${rVal}, ${gVal}, 255, 0.72)`);
+      grad.addColorStop(0.5, `rgba(${rVal}, ${gVal}, 220, 0.34)`);
+      grad.addColorStop(1, "rgba(128, 128, 0, 0.0)");
+      trailCtx.fillStyle = grad;
+      trailCtx.beginPath();
+      trailCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+      trailCtx.fill();
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const nx = Math.max(0, Math.min(1, e.clientX / Math.max(window.innerWidth, 1)));
+      const ny = Math.max(0, Math.min(1, 1 - e.clientY / Math.max(window.innerHeight, 1)));
+      const dx = nx - mouse.tx;
+      const dy = ny - mouse.ty;
+      mouse.tx = nx;
+      mouse.ty = ny;
+      paintTrail(nx, ny, dx, dy, isHolding);
+
+      if (track.id === "dark-fantasy" && isHolding) {
+        ascentTarget = Math.max(0, Math.min(1, ascentTarget + dy * 1.45));
+      }
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if ((e.target as HTMLElement | null)?.closest("button, a")) return;
+      isHolding = true;
+      const nx = Math.max(0, Math.min(1, e.clientX / Math.max(window.innerWidth, 1)));
+      const ny = Math.max(0, Math.min(1, 1 - e.clientY / Math.max(window.innerHeight, 1)));
+      uniforms.uShockOrigin.value.set(nx, ny);
+      shockPerf = performance.now();
+      paintTrail(nx, ny, 0, 0, true);
+    };
+
+    const onPointerUp = () => {
+      isHolding = false;
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (track.id === "dark-fantasy") {
+        ascentTarget = Math.max(0, Math.min(1, ascentTarget - e.deltaY * 0.00095));
+      }
+    };
+
+    const onResize = () => {
+      if (disposed) return;
+      const w = Math.max(window.innerWidth, 1);
+      const h = Math.max(window.innerHeight, 1);
+      const nextDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      renderer.setPixelRatio(nextDpr);
+      renderer.setSize(w, h, false);
+      uniforms.uResolution.value.set(w * nextDpr, h * nextDpr);
+    };
+
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("wheel", onWheel, { passive: true });
+    window.addEventListener("resize", onResize);
+
+    let rafId = 0;
+    const t0 = performance.now();
+
+    const animate = (now: number) => {
+      if (disposed) return;
+      const t = (now - t0) * 0.001;
+      const audio = audioEngine.getFrameMetrics();
+
+      // Update video aspect ratios once decoded
+      if (videoA.videoWidth > 0 && videoA.videoHeight > 0) {
+        uniforms.uMediaAspectA.value = videoA.videoWidth / videoA.videoHeight;
+      }
+      if (videoB && videoB.videoWidth > 0 && videoB.videoHeight > 0) {
+        uniforms.uMediaAspectB.value = videoB.videoWidth / videoB.videoHeight;
+      }
+
+      // Smooth mouse + velocity
+      mouse.px = mouse.x;
+      mouse.py = mouse.y;
+      mouse.x += (mouse.tx - mouse.x) * 0.12;
+      mouse.y += (mouse.ty - mouse.y) * 0.12;
+      const instVel = Math.hypot(mouse.x - mouse.px, mouse.y - mouse.py) * 18;
+      mouse.vel = mouse.vel * 0.85 + Math.min(1.5, instVel) * 0.15;
+
+      // Smooth hold melt & Runaway low-pass muffle
+      const targetHold = isHolding ? 1 : 0;
+      holdRamp += (targetHold - holdRamp) * (isHolding ? 0.08 : 0.1);
+      if (track.id === "runaway") {
+        audioEngine.setHoldMuffle(holdRamp);
+      }
+
+      // Smooth ascent (Dark Fantasy)
+      ascentSmooth += (ascentTarget - ascentSmooth) * 0.08;
+
+      // Trigger drop explosion exactly once when crossing dropSec
+      if (audio.hasDropped && !lastDroppedFlag && audio.mode === "activeTrack") {
+        lastDroppedFlag = true;
+        dropTriggerPerf = now;
+        dropPulse = 1.0;
+      }
+      dropPulse *= 0.92;
+
+      // Dark Fantasy 2.8s knockout typography window ("CAN WE GET MUCH HIGHER?")
+      let knockoutAlpha = 0;
+      if (track.id === "dark-fantasy" && dropTriggerPerf > 0) {
+        const dt = (now - dropTriggerPerf) * 0.001;
+        if (dt >= 0 && dt < 2.8) {
+          const fadeIn = Math.min(1, dt / 0.25);
+          const fadeOut = Math.min(1, (2.8 - dt) / 0.65);
+          knockoutAlpha = fadeIn * fadeOut;
+        }
+      }
+
+      // Fade trail canvas gently so brushstrokes dissolve poetically
+      if (trailCtx) {
+        trailCtx.globalCompositeOperation = "source-over";
+        trailCtx.fillStyle = "rgba(128, 128, 0, 0.032)";
+        trailCtx.fillRect(0, 0, TRAIL_W, TRAIL_H);
+        trailTex.needsUpdate = true;
+      }
+
+      uniforms.uTime.value = t;
+      uniforms.uMouse.value.set(mouse.x, mouse.y);
+      uniforms.uVelocity.value = mouse.vel;
+      uniforms.uBass.value = audio.bass;
+      uniforms.uMid.value = audio.mid;
+      uniforms.uTreble.value = audio.treble;
+      uniforms.uHold.value = holdRamp;
+      uniforms.uAscent.value = ascentSmooth;
+      uniforms.uDropPulse.value = dropPulse;
+      uniforms.uKnockoutAlpha.value = knockoutAlpha;
+      uniforms.uHasDropped.value = audio.hasDropped ? 1 : 0;
+      uniforms.uShockTime.value = (now - shockPerf) * 0.001;
+
+      renderer.render(scene, camera);
+      rafId = requestAnimationFrame(animate);
+    };
+
+    rafId = requestAnimationFrame(animate);
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(rafId);
+      audioEngine.setHoldMuffle(0);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("resize", onResize);
+
+      videoA.pause();
+      videoA.removeAttribute("src");
+      videoA.load();
+      texA.dispose();
+
+      if (videoB) {
+        videoB.pause();
+        videoB.removeAttribute("src");
+        videoB.load();
+        texB.dispose();
+      }
+      trailTex.dispose();
+      textMaskTex.dispose();
+      if (artTex) artTex.dispose();
+      geometry.dispose();
+      material.dispose();
+      renderer.dispose();
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
+    };
+  }, [track]);
+
+  return (
+    <div
+      ref={mountRef}
+      data-track-canvas={track.id}
+      className="fixed inset-0 z-10 h-screen w-screen overflow-hidden bg-[#050404]"
+    />
+  );
+}
