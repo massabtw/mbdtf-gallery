@@ -239,56 +239,78 @@ class AudioReactiveEngine {
     this.filterNode.Q.setTargetAtTime(nextMode === "hallPreview" ? 1.15 : 0.7, now, 0.1);
     this.shaperWet.gain.setTargetAtTime(nextMode === "outro" ? 0.08 : 0, now, 0.12);
 
-    const runPlay = () => {
+    const runPlay = async () => {
       if (token !== this.switchToken) {
         targetAudio.pause();
         targetGain.gain.setValueAtTime(0, this.ctx?.currentTime ?? 0);
         return;
       }
 
+      if (this.ctx && this.ctx.state === "suspended") {
+        try {
+          await this.ctx.resume();
+        } catch {
+          // ignore
+        }
+      }
+      if (token !== this.switchToken) return;
+
+      const clampedSeek =
+        Number.isFinite(targetAudio.duration) && targetAudio.duration > 1
+          ? Math.max(0, Math.min(targetAudio.duration - 2, seekSeconds))
+          : Math.max(0, seekSeconds);
+
       try {
-        targetAudio.currentTime = Math.max(0, seekSeconds);
+        if (Math.abs(targetAudio.currentTime - clampedSeek) > 0.45) {
+          targetAudio.currentTime = clampedSeek;
+        }
       } catch {
-        // Seek retries once metadata arrives
+        // Ignore if seekable range still buffering
       }
 
       const t0 = this.ctx?.currentTime ?? 0;
       targetGain.gain.cancelScheduledValues(t0);
-      targetGain.gain.setValueAtTime(Math.max(0.0001, targetGain.gain.value * 0.25), t0);
+      targetGain.gain.setValueAtTime(0.0001, t0);
 
-      const p = targetAudio.play();
-      if (p && typeof p.then === "function") {
-        p.then(() => {
-          if (token !== this.switchToken) {
-            targetAudio.pause();
-            targetGain.gain.setValueAtTime(0, this.ctx?.currentTime ?? 0);
-            return;
+      try {
+        await targetAudio.play();
+        if (token !== this.switchToken) {
+          targetAudio.pause();
+          targetGain.gain.setValueAtTime(0, this.ctx?.currentTime ?? 0);
+          return;
+        }
+        // Re-assert seek once playing if the browser snapped back to 0 during initial load
+        if (clampedSeek > 5 && targetAudio.currentTime < clampedSeek - 3) {
+          try {
+            targetAudio.currentTime = clampedSeek;
+          } catch {
+            // ignore
           }
-          this.hasSyncedCurrentPlay = true;
-          const t1 = this.ctx?.currentTime ?? 0;
-          targetGain.gain.cancelScheduledValues(t1);
-          targetGain.gain.setValueAtTime(0.0001, t1);
-          targetGain.gain.linearRampToValueAtTime(targetGainVal, t1 + fadeSec);
-        }).catch(() => {
-          // Ignore autoplay block before gesture
-        });
+        }
+        this.hasSyncedCurrentPlay = true;
+        const t1 = this.ctx?.currentTime ?? 0;
+        targetGain.gain.cancelScheduledValues(t1);
+        targetGain.gain.setValueAtTime(0.0001, t1);
+        targetGain.gain.linearRampToValueAtTime(targetGainVal, t1 + fadeSec);
+      } catch {
+        // Browser autoplay gate until next gesture
       }
     };
 
     if (targetAudio.readyState >= 1) {
-      runPlay();
+      void runPlay();
     } else {
-      const onLoaded = () => {
+      const onReady = () => {
         if (token !== this.switchToken) return;
-        runPlay();
+        void runPlay();
       };
-      targetAudio.addEventListener("loadedmetadata", onLoaded, { once: true });
+      targetAudio.addEventListener("loadedmetadata", onReady, { once: true });
+      targetAudio.preload = "auto";
       targetAudio.load();
-      runPlay();
     }
   }
 
-  /** Spatial low-pass muffled echo (~580Hz, gain 0.38) while browsing inside the 3D Portal Hall */
+  /** Spatial low-pass muffled echo (~580Hz, gain 0.38) while hovering on the Editorial Index */
   public enterHallPreview(trackId: TrackId): void {
     const track = getTrackById(trackId);
     if (this.mode === "hallPreview" && this.activeTrackId === trackId) return;
@@ -298,12 +320,12 @@ class AudioReactiveEngine {
   /** Opens filter cleanly to 20kHz and enters track directly at its viral cue startSec */
   public enterTrack(trackId: TrackId): void {
     const track = getTrackById(trackId);
-    this.startTrackInternal(trackId, "activeTrack", track.cuePoints.startSec, 0.96, 20000, 0.5);
+    this.startTrackInternal(trackId, "activeTrack", track.cuePoints.startSec, 0.94, 20000, 0.5);
   }
 
-  /** Distorted Runaway vocoder outro */
+  /** Distorted Runaway vocoder outro — open 20kHz filter, audible 0 -> 0.85 ramp over 1.0s */
   public enterOutro(): void {
-    this.startTrackInternal("runaway", "outro", RUNAWAY_OUTRO_VOCODER_SEC, 0.92, 5600, 0.7);
+    this.startTrackInternal("runaway", "outro", RUNAWAY_OUTRO_VOCODER_SEC, 0.85, 20000, 1.0);
   }
 
   public silenceAll(): void {

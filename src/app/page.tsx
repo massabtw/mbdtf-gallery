@@ -90,14 +90,15 @@ export default function HomePage() {
             muted={muted}
             onBackToHall={handleBackToIndex}
             onToggleMute={handleToggleMute}
-            onRestartPrologue={handleRestartPrologue}
           />
         </>
       )}
 
       {phase === "outro" && (
         <RunawayVocoderOutro
-          onBackToHall={handleBackToIndex}
+          muted={muted}
+          onToggleMute={handleToggleMute}
+          onBackToIndex={handleBackToIndex}
           onRestartPrologue={handleRestartPrologue}
         />
       )}
