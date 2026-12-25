@@ -47,11 +47,12 @@ export const darkFantasyAscentFragmentShader = /* glsl */ `
     scene *= 1.0 + uBass * 0.12;
 
     // Crisp Archivo ExtraBold knockout typography window ("CAN WE GET MUCH HIGHER?")
+    // Never cuts background to dead flat black — dims the live footage softly behind bright inner fire
     if (uKnockoutAlpha > 0.005) {
       float mask = texture2D(uTextMask, vUv).r;
-      vec3 innerFire = mix(roadMeteor * 1.35, forest * 1.25, 0.35) * (1.12 + uBass * 0.25);
-      vec3 darkPlate = vec3(0.035, 0.03, 0.03);
-      vec3 knockout = mix(darkPlate, innerFire, mask);
+      vec3 innerFire = mix(roadMeteor * 1.48, forest * 1.32, 0.35) * (1.16 + uBass * 0.24) + vec3(0.14, 0.05, 0.02);
+      vec3 dimmedFootage = scene * 0.34 + vec3(0.04, 0.006, 0.008);
+      vec3 knockout = mix(dimmedFootage, innerFire, mask);
       scene = mix(scene, knockout, uKnockoutAlpha);
     }
 

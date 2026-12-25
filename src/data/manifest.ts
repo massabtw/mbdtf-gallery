@@ -63,11 +63,11 @@ export const TRACK_MANIFEST: readonly TrackManifestItem[] = [
       "/media/02b-meteor-parade.mp4",
     ],
     audio: "/audio/02-dark-fantasy.mp3",
-    interactionHint: "Role ou arraste na vertical para cruzar a estrada · Clique no refrão",
+    interactionHint: "Role ou arraste na vertical para atravessar a estrada",
     cuePoints: {
-      startSec: 34.0,
-      dropSec: 43.5,
-      previewSec: 43.5,
+      startSec: 18.2,
+      dropSec: 24.8,
+      previewSec: 24.8,
     },
   },
   {

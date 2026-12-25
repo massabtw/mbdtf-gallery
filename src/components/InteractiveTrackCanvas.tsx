@@ -12,13 +12,19 @@ import { lostInTheWorldBurnFragmentShader } from "@/shaders/lostInTheWorldBurn";
 import { powerBaroqueFrescoFragmentShader } from "@/shaders/powerBaroqueFresco";
 import { runawayDoubleExposureFragmentShader } from "@/shaders/runawayDoubleExposure";
 
-const AOTL_PHRASES = [
-  "ALL OF THE LIGHTS",
-  "FAST CARS",
-  "SHOOTING STARS",
-  "COP LIGHTS",
-  "FLASH LIGHTS",
-] as const;
+// Choreographed Enter-the-Void credits strictly synced to the instrumental horn fanfare (6.2s -> 15.6s)
+const AOTL_HORN_CREDITS: ReadonlyArray<{ start: number; end: number; text: string }> = [
+  { start: 6.2, end: 8.0, text: "ALL OF THE LIGHTS" },
+  { start: 8.1, end: 9.8, text: "KANYE WEST" },
+  { start: 9.9, end: 11.6, text: "RIHANNA" },
+  { start: 11.7, end: 13.4, text: "KID CUDI" },
+  { start: 13.5, end: 15.6, text: "MY BEAUTIFUL DARK TWISTED FANTASY" },
+];
+
+function smoothFade(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(0.0001, edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
 
 interface InteractiveTrackCanvasProps {
   trackId: TrackId;
@@ -58,11 +64,8 @@ export function InteractiveTrackCanvas({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [burnRatio, setBurnRatio] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
-  const [kineticPhrase, setKineticPhrase] = useState<string | null>(null);
-  const [phrasePos, setPhrasePos] = useState({ x: 50, y: 50 });
-  const phraseIdxRef = useRef(0);
-  const lastPhraseAtRef = useRef(0);
-  const hasPhraseRef = useRef(false);
+  const [hornCredit, setHornCredit] = useState<string | null>(null);
+  const activeCreditRef = useRef<string | null>(null);
   const paletteRef = useRef(0);
   const burnedCellsRef = useRef(new Set<number>());
 
@@ -187,9 +190,9 @@ export function InteractiveTrackCanvas({
     let dropPulse = 0;
     let lastDroppedFlag = false;
     let dropTriggerPerf = 0;
-    let clickKnockoutPerf = -10000;
     let shockPerf = -10000;
     let disposed = false;
+    activeCreditRef.current = null;
 
     // Reset cumulative burn coverage tracker per mount
     const burnedCells = burnedCellsRef.current;
@@ -269,9 +272,6 @@ export function InteractiveTrackCanvas({
       shockPerf = performance.now();
       paintTrail(nx, ny, 0, 0, true);
 
-      if (track.id === "dark-fantasy") {
-        clickKnockoutPerf = performance.now();
-      }
       if (track.id === "all-of-the-lights") {
         paletteRef.current = (paletteRef.current + 1) % 3;
         uniforms.uPaletteIndex.value = paletteRef.current;
@@ -359,40 +359,32 @@ export function InteractiveTrackCanvas({
       }
       dropPulse *= 0.92;
 
-      // All of the Lights monumental Enter-the-Void kinetic phrases (post-6.2s Interlude)
-      if (track.id === "all-of-the-lights" && audio.hasDropped) {
-        const shouldFlash =
-          (mouse.vel > 0.22 || audio.bass > 0.62) && now - lastPhraseAtRef.current > 850;
-        if (shouldFlash) {
-          lastPhraseAtRef.current = now;
-          const nextPhrase = AOTL_PHRASES[phraseIdxRef.current % AOTL_PHRASES.length];
-          phraseIdxRef.current++;
-          hasPhraseRef.current = true;
-          setKineticPhrase(nextPhrase);
-          setPhrasePos({
-            x: 50 + (mouse.x - 0.5) * 16,
-            y: 48 + (0.5 - mouse.y) * 16,
-          });
-        } else if (now - lastPhraseAtRef.current > 980 && hasPhraseRef.current) {
-          hasPhraseRef.current = false;
-          setKineticPhrase(null);
+      // All of the Lights Enter-the-Void credits strictly synced to instrumental horn fanfare (6.2s -> 15.6s)
+      if (track.id === "all-of-the-lights") {
+        let nextCredit: string | null = null;
+        if (audio.isPlaying && audio.mode === "activeTrack") {
+          const ct = audio.currentTime;
+          if (ct >= 6.2 && ct <= 15.8) {
+            for (const cue of AOTL_HORN_CREDITS) {
+              if (ct >= cue.start && ct <= cue.end) {
+                nextCredit = cue.text;
+                break;
+              }
+            }
+          }
+        }
+        if (nextCredit !== activeCreditRef.current) {
+          activeCreditRef.current = nextCredit;
+          setHornCredit(nextCredit);
         }
       }
 
-      // Dark Fantasy knockout typography window ("CAN WE GET MUCH HIGHER?") at dropSec or brief click flash
+      // Dark Fantasy one-shot knockout typography ("CAN WE GET MUCH HIGHER?") strictly at dropSec (3.2s, 0.45s smooth fades)
       let knockoutAlpha = 0;
-      if (track.id === "dark-fantasy") {
-        if (dropTriggerPerf > 0) {
-          const dt = (now - dropTriggerPerf) * 0.001;
-          if (dt >= 0 && dt < 2.8) {
-            knockoutAlpha = Math.max(knockoutAlpha, Math.min(1, dt / 0.2) * Math.min(1, (2.8 - dt) / 0.6));
-          }
-        }
-        if (clickKnockoutPerf > 0) {
-          const ct = (now - clickKnockoutPerf) * 0.001;
-          if (ct >= 0 && ct < 1.5) {
-            knockoutAlpha = Math.max(knockoutAlpha, Math.min(1, ct / 0.14) * Math.min(1, (1.5 - ct) / 0.45));
-          }
+      if (track.id === "dark-fantasy" && dropTriggerPerf > 0) {
+        const dt = (now - dropTriggerPerf) * 0.001;
+        if (dt >= 0 && dt < 3.2) {
+          knockoutAlpha = smoothFade(0, 0.45, dt) * smoothFade(0, 0.45, 3.2 - dt);
         }
       }
 
@@ -473,18 +465,20 @@ export function InteractiveTrackCanvas({
     >
       <div ref={mountRef} className="absolute inset-0" />
 
-      {/* Monumental Enter-the-Void kinetic typography for All of the Lights (post-Interlude) */}
-      {track.id === "all-of-the-lights" && kineticPhrase && (
+      {/* Monumental Enter-the-Void credits for All of the Lights (strictly 6.2s -> 15.6s horn intro) */}
+      {track.id === "all-of-the-lights" && hornCredit && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed z-20 w-[94vw] -translate-x-1/2 -translate-y-1/2 text-center transition-opacity duration-200"
-          style={{
-            left: `${phrasePos.x}%`,
-            top: `${phrasePos.y}%`,
-          }}
+          className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center px-6 text-center"
         >
-          <p className="font-display text-[11vw] sm:text-[12.5vw] font-extrabold tracking-[-0.04em] leading-[0.88] text-[#F5F2EB] mix-blend-screen drop-shadow-[0_8px_32px_rgba(0,0,0,0.85)]">
-            {kineticPhrase}
+          <p
+            className={`font-display font-extrabold tracking-[-0.04em] leading-[0.88] text-[#F5F2EB] mix-blend-screen drop-shadow-[0_10px_36px_rgba(0,0,0,0.9)] ${
+              hornCredit.length > 20
+                ? "text-[7vw] sm:text-[7.8vw] max-w-[92vw]"
+                : "text-[10.5vw] sm:text-[12vw] max-w-[94vw]"
+            }`}
+          >
+            {hornCredit}
           </p>
         </div>
       )}
