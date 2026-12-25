@@ -18,9 +18,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "My Beautiful Dark Twisted Fantasy — Visual Album Cinema",
+  title: "My Beautiful Dark Twisted Fantasy — 3D Portal Hall",
   description:
-    "Álbum visual cinematográfico em tela cheia inspirado em My Beautiful Dark Twisted Fantasy (Kanye West, 2010), com sample real de E6 e montagem sincronizada.",
+    "Salão 3D de portais em Three.js e 6 experiências interativas em GLSL inspiradas em My Beautiful Dark Twisted Fantasy (Kanye West, 2010).",
 };
 
 export default function RootLayout({

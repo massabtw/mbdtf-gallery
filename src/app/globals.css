@@ -6,7 +6,7 @@
 
   --color-void: #050404;
   --color-crimson: #8f0b10;
-  --color-crimson-deep: #430508;
+  --color-crimson-deep: #240407;
   --color-gold: #d4af37;
   --color-ivory: #f4efe6;
   --color-stone-warm: #eae3d5;
@@ -33,24 +33,12 @@
   }
 }
 
-/* Subtle 35mm organic film grain overlay */
-.film-grain-overlay {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 55;
-  opacity: 0.038;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
-  background-repeat: repeat;
-  background-size: 220px 220px;
-}
-
-/* Pure borderless editorial link with hairline underline */
-.cinema-link {
+/* Pure borderless editorial hairline link */
+.portal-link {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.45rem;
   background: transparent;
   border: 0;
   padding: 0 0 4px 0;
@@ -58,7 +46,7 @@
   transition: color 300ms ease, opacity 300ms ease;
 }
 
-.cinema-link::after {
+.portal-link::after {
   content: "";
   position: absolute;
   left: 0;
@@ -69,20 +57,56 @@
   transform: scaleX(0);
   transform-origin: left;
   opacity: 0.72;
-  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease;
+  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease;
 }
 
-.cinema-link:hover::after,
-.cinema-link[data-active="true"]::after {
+.portal-link:hover::after,
+.portal-link[data-active="true"]::after {
   transform: scaleX(1);
   opacity: 0.95;
 }
 
-/* Minimal scrollbar hide for horizontal mobile chapter bar */
-.no-scrollbar::-webkit-scrollbar {
+/* Subtle 35mm organic film grain overlay */
+.film-grain-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+  opacity: 0.032;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 220px 220px;
+}
+
+/* Film-burn phase transition veil */
+@keyframes filmBurnFlash {
+  0% {
+    opacity: 0;
+    transform: scale(1.0);
+  }
+  42% {
+    opacity: 0.92;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+.animate-film-burn {
+  animation: filmBurnFlash 0.78s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.has-custom-cursor,
+.has-custom-cursor * {
+  cursor: none !important;
+}
+
+/* Scrollbar safeguard */
+::-webkit-scrollbar {
   display: none;
 }
-.no-scrollbar {
-  -ms-overflow-style: none;
+* {
   scrollbar-width: none;
 }
