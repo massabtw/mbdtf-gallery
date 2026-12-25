@@ -99,3 +99,18 @@
 * {
   scrollbar-width: none;
 }
+
+@keyframes tensionSweep {
+  0% {
+    transform: translateY(-50%) scaleX(0);
+    opacity: 0.95;
+  }
+  55% {
+    transform: translateY(-50%) scaleX(1);
+    opacity: 0.78;
+  }
+  100% {
+    transform: translateY(-50%) scaleX(1);
+    opacity: 0;
+  }
+}
