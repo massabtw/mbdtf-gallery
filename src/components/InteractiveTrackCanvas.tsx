@@ -135,25 +135,11 @@ export function InteractiveTrackCanvas({
     textMaskTex.minFilter = THREE.LinearFilter;
     textMaskTex.magFilter = THREE.LinearFilter;
 
-    // Official cover fallback texture (for shaders referencing uArtwork)
-    const loader = new THREE.TextureLoader();
-    let artTex: THREE.Texture | null = null;
-    loader.load("/artwork/00-cover-official.jpg", (t) => {
-      if (disposed) {
-        t.dispose();
-        return;
-      }
-      t.colorSpace = THREE.SRGBColorSpace;
-      artTex = t;
-      uniforms.uArtwork.value = t;
-    });
-
     const uniforms = {
       uVideoA: { value: texA },
       uVideoB: { value: texB },
       uTrailTex: { value: trailTex },
       uTextMask: { value: textMaskTex },
-      uArtwork: { value: null as THREE.Texture | null },
       uResolution: { value: new THREE.Vector2(width * dpr, height * dpr) },
       uMouse: { value: new THREE.Vector2(0.5, 0.5) },
       uVelocity: { value: 0 },
@@ -373,19 +359,21 @@ export function InteractiveTrackCanvas({
       }
       dropPulse *= 0.92;
 
-      // All of the Lights kinetic phrases triggered gently by mouse velocity after 6.2s Interlude
+      // All of the Lights monumental Enter-the-Void kinetic phrases (post-6.2s Interlude)
       if (track.id === "all-of-the-lights" && audio.hasDropped) {
-        if (mouse.vel > 0.36 && now - lastPhraseAtRef.current > 950) {
+        const shouldFlash =
+          (mouse.vel > 0.22 || audio.bass > 0.62) && now - lastPhraseAtRef.current > 850;
+        if (shouldFlash) {
           lastPhraseAtRef.current = now;
           const nextPhrase = AOTL_PHRASES[phraseIdxRef.current % AOTL_PHRASES.length];
           phraseIdxRef.current++;
           hasPhraseRef.current = true;
           setKineticPhrase(nextPhrase);
           setPhrasePos({
-            x: Math.max(18, Math.min(82, mouse.x * 100)),
-            y: Math.max(22, Math.min(72, (1 - mouse.y) * 100)),
+            x: 50 + (mouse.x - 0.5) * 16,
+            y: 48 + (0.5 - mouse.y) * 16,
           });
-        } else if (now - lastPhraseAtRef.current > 1100 && hasPhraseRef.current) {
+        } else if (now - lastPhraseAtRef.current > 980 && hasPhraseRef.current) {
           hasPhraseRef.current = false;
           setKineticPhrase(null);
         }
@@ -461,7 +449,6 @@ export function InteractiveTrackCanvas({
       }
       trailTex.dispose();
       textMaskTex.dispose();
-      if (artTex) artTex.dispose();
       geometry.dispose();
       material.dispose();
       renderer.dispose();
@@ -486,37 +473,47 @@ export function InteractiveTrackCanvas({
     >
       <div ref={mountRef} className="absolute inset-0" />
 
-      {/* Kinetic editorial phrase overlay for All of the Lights (post-Interlude) */}
+      {/* Monumental Enter-the-Void kinetic typography for All of the Lights (post-Interlude) */}
       {track.id === "all-of-the-lights" && kineticPhrase && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed z-20 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap transition-opacity duration-300"
+          className="pointer-events-none fixed z-20 w-[94vw] -translate-x-1/2 -translate-y-1/2 text-center transition-opacity duration-200"
           style={{
             left: `${phrasePos.x}%`,
             top: `${phrasePos.y}%`,
           }}
         >
-          <p className="font-display text-3xl sm:text-5xl md:text-6xl font-bold tracking-[0.14em] text-[#F4EFE6]/90 mix-blend-difference drop-shadow-[0_4px_24px_rgba(0,0,0,0.8)]">
+          <p className="font-display text-[11vw] sm:text-[12.5vw] font-extrabold tracking-[-0.04em] leading-[0.88] text-[#F5F2EB] mix-blend-screen drop-shadow-[0_8px_32px_rgba(0,0,0,0.85)]">
             {kineticPhrase}
           </p>
         </div>
       )}
 
-      {/* Subtle transition invite on Lost in the World (glows brightest after >65% burned) */}
+      {/* Discreet dark bottom-right scrim so OUTRO link stays 100% legible over burning phoenix */}
       {track.id === "lost-in-the-world" && onGoToOutro && (
-        <div
-          className={`fixed bottom-8 right-8 z-30 transition-all duration-700 ${
-            burnRatio > 0.65 ? "opacity-100 scale-105" : "opacity-55 hover:opacity-100"
-          }`}
-        >
-          <button
-            type="button"
-            onClick={onGoToOutro}
-            className="portal-link font-sans text-[10px] font-light uppercase tracking-[0.3em] text-[#F4EFE6] hover:text-[#EC6B2E]"
+        <>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed bottom-0 right-0 z-20 h-36 w-80"
+            style={{
+              background:
+                "radial-gradient(ellipse 100% 100% at 100% 100%, rgba(9,8,8,0.86) 0%, rgba(9,8,8,0.45) 55%, transparent 100%)",
+            }}
+          />
+          <div
+            className={`fixed bottom-8 right-8 z-30 transition-opacity duration-500 ${
+              burnRatio > 0.65 ? "opacity-100" : "opacity-85 hover:opacity-100"
+            }`}
           >
-            {burnRatio > 0.65 ? "A fênix despertou · Seguir ao Outro →" : "Seguir ao Outro →"}
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={onGoToOutro}
+              className="editorial-link cursor-pointer font-sans text-[12px] font-semibold tracking-[0.04em] text-[#F5F2EB] drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]"
+            >
+              OUTRO →
+            </button>
+          </div>
+        </>
       )}
     </div>
   );

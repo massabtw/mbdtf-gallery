@@ -3,10 +3,9 @@ import { GLSL_COMMON_HELPERS } from "./common";
 export const devilOilFluidFragmentShader = /* glsl */ `
   precision highp float;
 
-  uniform sampler2D uVideoA; // Candlelit banquet night
-  uniform sampler2D uVideoB; // Golden fireworks sky
-  uniform sampler2D uArtwork; // Translucent 05-priest.jpg painting layer
-  uniform sampler2D uTrailTex; // Persistent velocity smudge canvas (RG = dx,dy, B = density)
+  uniform sampler2D uVideoA; // 100% nocturnal warm dark candlelit luxury
+  uniform sampler2D uVideoB; // Nocturnal golden fireworks sky
+  uniform sampler2D uTrailTex; // Persistent smooth velocity fluid trail (RG = dx,dy, B = density)
   uniform vec2 uResolution;
   uniform vec2 uMouse;
   uniform float uTime;
@@ -25,45 +24,38 @@ export const devilOilFluidFragmentShader = /* glsl */ `
     float screenAspect = uResolution.x / max(uResolution.y, 1.0);
     vec3 trail = texture2D(uTrailTex, vUv).rgb;
     vec2 vel = (trail.rg - 0.5) * 2.0;
-    float density = clamp(trail.b, 0.0, 1.0);
+    float density = smoothstep(0.05, 0.85, clamp(trail.b, 0.0, 1.0));
 
-    // Physical wet oil-paint advection / smudge distortion
-    float swirl = fbm2D(vUv * 5.2 + vel * 2.2 + vec2(uTime * 0.08, -uTime * 0.06));
-    vec2 smudgeUv = vUv - vel * density * 0.095 + vec2(sin(swirl * 6.2831), cos(swirl * 6.2831)) * density * 0.012;
+    // Smooth dark liquid-oil vector flow along mouse drag path (zero dirty blob)
+    float flow = fbm2D(vUv * 4.2 + vel * 1.6 + vec2(uTime * 0.06, -uTime * 0.05));
+    vec2 oilOffset = -vel * density * 0.065 + vec2(sin(flow * 6.2831), cos(flow * 6.2831)) * density * 0.008;
 
-    vec2 uvA = coverUv(smudgeUv, uMediaAspectA, screenAspect);
-    vec2 uvB = coverUv(vUv - vel * density * 0.04, uMediaAspectB, screenAspect);
-    vec2 uvArt = coverUv(smudgeUv, 1.0, screenAspect);
+    vec2 uvA = coverUv(vUv + oilOffset, uMediaAspectA, screenAspect);
+    vec2 uvB = coverUv(vUv + oilOffset * 0.45, uMediaAspectB, screenAspect);
 
-    vec3 banquet = texture2D(uVideoA, uvA).rgb;
+    vec3 candles = texture2D(uVideoA, uvA).rgb;
     vec3 fireworks = texture2D(uVideoB, uvB).rgb;
-    vec3 painting = texture2D(uArtwork, uvArt).rgb;
 
-    // Warm antique oil grading on banquet base
-    banquet = mix(banquet, banquet * vec3(1.08, 0.94, 0.80), 0.55);
+    // Rich dark nocturnal grading
+    candles *= vec3(1.04, 0.94, 0.84);
+    fireworks *= vec3(1.10, 0.96, 0.82);
 
-    // Wet brushstroke reveals fireworks & painting underneath
-    vec3 revealed = mix(fireworks * 1.15, painting * 1.08, 0.42);
-    vec3 col = mix(banquet, revealed, smoothstep(0.08, 0.85, density) * 0.86);
+    // Dragging smoothly unveils nocturnal fireworks flowing through the dark oil
+    vec3 blended = mix(candles, max(candles * 0.72, fireworks), density * 0.82);
 
-    // Subtle impasto brushwork specular relief
-    float impasto = abs(simplexNoise2D(smudgeUv * 42.0)) * density;
-    col += vec3(0.95, 0.82, 0.45) * impasto * 0.14;
+    // Subtle warm amber glint along flow edges during Mike Dean's guitar solo (never blown-out yellow!)
+    float soloEnergy = clamp((uMid * 0.7 + uTreble * 0.5), 0.0, 1.0);
+    float sheen = smoothstep(0.12, 0.42, density) * (1.0 - smoothstep(0.55, 0.96, density));
+    vec3 warmAmber = vec3(0.86, 0.56, 0.22);
+    blended += warmAmber * sheen * (0.14 + soloEnergy * 0.34);
 
-    // Mike Dean solo (uMid + uTreble) ignites molten liquid-gold veins along brushed paths!
-    float soloEnergy = clamp((uMid * 0.65 + uTreble * 0.85) * 1.15, 0.0, 1.4);
-    float veinEdge = smoothstep(0.08, 0.36, density) * (1.0 - smoothstep(0.45, 0.95, density));
-    float veinNoise = smoothstep(0.45, 0.88, fbm2D(vUv * 9.0 - vel * 3.0 + uTime * 0.2));
-    vec3 liquidGold = vec3(1.0, 0.82, 0.26);
-    col += liquidGold * (veinEdge * 0.65 + veinNoise * density * 0.55) * (0.28 + soloEnergy * 0.95);
+    // Restrained warmth lift on solo entrance
+    blended *= 1.0 + uDropPulse * 0.16 + uBass * 0.06;
 
-    // Drop pulse when guitar solo enters
-    col += vec3(0.98, 0.78, 0.24) * uDropPulse * 0.34;
+    float vig = softVignette(vUv, 0.32, 0.96);
+    blended *= mix(0.42, 1.04, vig);
+    blended += filmGrain35mm(gl_FragCoord.xy, uTime) * 0.7;
 
-    float vig = softVignette(vUv, 0.3, 0.96);
-    col *= mix(0.42, 1.06, vig);
-    col += filmGrain35mm(gl_FragCoord.xy, uTime);
-
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(blended, 1.0);
   }
 `;
