@@ -1,0 +1,417 @@
+"use client";
+
+import {
+  getTrackById,
+  REAL_E6_SAMPLE_URL,
+  RUNAWAY_OUTRO_VOCODER_SEC,
+  TRACK_MANIFEST,
+  type TrackId,
+} from "@/data/manifest";
+
+export type EngineMode = "idle" | "hallPreview" | "activeTrack" | "outro";
+
+export interface FrameMetrics {
+  bass: number;
+  mid: number;
+  treble: number;
+  energy: number;
+  currentTime: number;
+  elapsedSinceStart: number;
+  dropProgress: number; // 0..1 leading into dropSec (1 after drop)
+  hasDropped: boolean;
+  mode: EngineMode;
+  activeTrackId: TrackId | null;
+  isMuted: boolean;
+  isPlaying: boolean;
+}
+
+function makeWarmCurve(amount = 24): Float32Array<ArrayBuffer> {
+  const n = 256;
+  const curve = new Float32Array(new ArrayBuffer(n * 4));
+  const deg = Math.PI / 180;
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / n - 1;
+    curve[i] = ((3 + amount) * x * 20 * deg) / (Math.PI + amount * Math.abs(x));
+  }
+  return curve;
+}
+
+class AudioReactiveEngine {
+  private ctx: AudioContext | null = null;
+  private elements = new Map<TrackId, HTMLAudioElement>();
+  private gains = new Map<TrackId, GainNode>();
+  private filterNode: BiquadFilterNode | null = null;
+  private shaperNode: WaveShaperNode | null = null;
+  private shaperWet: GainNode | null = null;
+  private masterGain: GainNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private fftData: Uint8Array<ArrayBuffer> | null = null;
+
+  private e6Buffer: AudioBuffer | null = null;
+  private e6Promise: Promise<AudioBuffer | null> | null = null;
+
+  private initialized = false;
+  private muted = false;
+  private mode: EngineMode = "idle";
+  private activeTrackId: TrackId | null = null;
+  private holdMuffle = 0;
+  private switchToken = 0;
+  private trackStartedPerf = 0;
+  private activeCueStart = 0;
+  private hasSyncedCurrentPlay = false;
+
+  // Reusable metrics object (zero GC at 60fps)
+  private metrics: FrameMetrics = {
+    bass: 0,
+    mid: 0,
+    treble: 0,
+    energy: 0,
+    currentTime: 0,
+    elapsedSinceStart: 0,
+    dropProgress: 0,
+    hasDropped: false,
+    mode: "idle",
+    activeTrackId: null,
+    isMuted: false,
+    isPlaying: false,
+  };
+
+  private ensureContext(): AudioContext | null {
+    if (typeof window === "undefined") return null;
+    if (!this.ctx) {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === "suspended") {
+      void this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  private initGraph(): void {
+    if (this.initialized || typeof window === "undefined") return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    this.filterNode = ctx.createBiquadFilter();
+    this.filterNode.type = "lowpass";
+    this.filterNode.frequency.value = 20000;
+    this.filterNode.Q.value = 0.7;
+
+    this.shaperNode = ctx.createWaveShaper();
+    this.shaperNode.curve = makeWarmCurve(28);
+    this.shaperNode.oversample = "2x";
+
+    this.shaperWet = ctx.createGain();
+    this.shaperWet.gain.value = 0;
+
+    this.masterGain = ctx.createGain();
+    this.masterGain.gain.value = this.muted ? 0 : 0.94;
+
+    this.analyser = ctx.createAnalyser();
+    this.analyser.fftSize = 256;
+    this.analyser.smoothingTimeConstant = 0.8;
+    this.fftData = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
+
+    // Dry + subtle analog saturation bus
+    this.filterNode.connect(this.masterGain);
+    this.filterNode.connect(this.shaperNode);
+    this.shaperNode.connect(this.shaperWet);
+    this.shaperWet.connect(this.masterGain);
+
+    this.masterGain.connect(this.analyser);
+    this.analyser.connect(ctx.destination);
+
+    for (const track of TRACK_MANIFEST) {
+      const audio = new Audio();
+      audio.src = track.audio;
+      audio.crossOrigin = "anonymous";
+      audio.loop = true;
+      audio.preload = "none";
+
+      const src = ctx.createMediaElementSource(audio);
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      src.connect(gain);
+      gain.connect(this.filterNode);
+
+      this.elements.set(track.id, audio);
+      this.gains.set(track.id, gain);
+    }
+
+    this.initialized = true;
+  }
+
+  public preloadE6Sample(): Promise<AudioBuffer | null> {
+    if (this.e6Buffer) return Promise.resolve(this.e6Buffer);
+    if (this.e6Promise) return this.e6Promise;
+    const ctx = this.ensureContext();
+    if (!ctx) return Promise.resolve(null);
+
+    this.e6Promise = fetch(REAL_E6_SAMPLE_URL)
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.arrayBuffer();
+      })
+      .then((ab) => ctx.decodeAudioData(ab))
+      .then((buf) => {
+        this.e6Buffer = buf;
+        return buf;
+      })
+      .catch(() => {
+        this.e6Promise = null;
+        return null;
+      });
+    return this.e6Promise;
+  }
+
+  public async playRealE6Note(): Promise<void> {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === "suspended") {
+      try {
+        await ctx.resume();
+      } catch {
+        // ignore
+      }
+    }
+    const buf = this.e6Buffer ?? (await this.preloadE6Sample());
+    if (!buf) return;
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(this.muted ? 0 : 0.94, ctx.currentTime);
+    src.connect(g);
+    g.connect(ctx.destination);
+    src.start(0);
+  }
+
+  private pauseOthers(keepId: TrackId | null): void {
+    const now = this.ctx?.currentTime ?? 0;
+    this.elements.forEach((audio, id) => {
+      if (id === keepId) return;
+      const g = this.gains.get(id);
+      if (g) {
+        g.gain.cancelScheduledValues(now);
+        g.gain.setValueAtTime(0, now);
+      }
+      if (!audio.paused) {
+        audio.pause();
+      }
+    });
+  }
+
+  private startTrackInternal(
+    trackId: TrackId,
+    nextMode: EngineMode,
+    seekSeconds: number,
+    targetGainVal: number,
+    filterTargetHz: number,
+    fadeSec: number
+  ): void {
+    this.initGraph();
+    if (!this.ctx || !this.filterNode || !this.shaperWet) return;
+    if (this.ctx.state === "suspended") {
+      void this.ctx.resume().catch(() => {});
+    }
+
+    const token = ++this.switchToken;
+    this.mode = nextMode;
+    this.activeTrackId = trackId;
+    this.activeCueStart = seekSeconds;
+    this.trackStartedPerf = performance.now();
+    this.hasSyncedCurrentPlay = false;
+    this.holdMuffle = 0;
+
+    // 1. Synchronously silence & pause every other track (zero overlap guarantee!)
+    this.pauseOthers(trackId);
+
+    const targetAudio = this.elements.get(trackId);
+    const targetGain = this.gains.get(trackId);
+    if (!targetAudio || !targetGain) return;
+
+    const now = this.ctx.currentTime;
+    this.filterNode.frequency.cancelScheduledValues(now);
+    this.filterNode.frequency.setTargetAtTime(filterTargetHz, now, nextMode === "activeTrack" ? 0.14 : 0.08);
+    this.filterNode.Q.setTargetAtTime(nextMode === "hallPreview" ? 1.15 : 0.7, now, 0.1);
+    this.shaperWet.gain.setTargetAtTime(nextMode === "outro" ? 0.08 : 0, now, 0.12);
+
+    const runPlay = () => {
+      if (token !== this.switchToken) {
+        targetAudio.pause();
+        targetGain.gain.setValueAtTime(0, this.ctx?.currentTime ?? 0);
+        return;
+      }
+
+      try {
+        targetAudio.currentTime = Math.max(0, seekSeconds);
+      } catch {
+        // Seek retries once metadata arrives
+      }
+
+      const t0 = this.ctx?.currentTime ?? 0;
+      targetGain.gain.cancelScheduledValues(t0);
+      targetGain.gain.setValueAtTime(Math.max(0.0001, targetGain.gain.value * 0.25), t0);
+
+      const p = targetAudio.play();
+      if (p && typeof p.then === "function") {
+        p.then(() => {
+          if (token !== this.switchToken) {
+            targetAudio.pause();
+            targetGain.gain.setValueAtTime(0, this.ctx?.currentTime ?? 0);
+            return;
+          }
+          this.hasSyncedCurrentPlay = true;
+          const t1 = this.ctx?.currentTime ?? 0;
+          targetGain.gain.cancelScheduledValues(t1);
+          targetGain.gain.setValueAtTime(0.0001, t1);
+          targetGain.gain.linearRampToValueAtTime(targetGainVal, t1 + fadeSec);
+        }).catch(() => {
+          // Ignore autoplay block before gesture
+        });
+      }
+    };
+
+    if (targetAudio.readyState >= 1) {
+      runPlay();
+    } else {
+      const onLoaded = () => {
+        if (token !== this.switchToken) return;
+        runPlay();
+      };
+      targetAudio.addEventListener("loadedmetadata", onLoaded, { once: true });
+      targetAudio.load();
+      runPlay();
+    }
+  }
+
+  /** Spatial low-pass muffled echo (~580Hz, gain 0.38) while browsing inside the 3D Portal Hall */
+  public enterHallPreview(trackId: TrackId): void {
+    const track = getTrackById(trackId);
+    if (this.mode === "hallPreview" && this.activeTrackId === trackId) return;
+    this.startTrackInternal(trackId, "hallPreview", track.cuePoints.previewSec, 0.38, 580, 0.45);
+  }
+
+  /** Opens filter cleanly to 20kHz and enters track directly at its viral cue startSec */
+  public enterTrack(trackId: TrackId): void {
+    const track = getTrackById(trackId);
+    this.startTrackInternal(trackId, "activeTrack", track.cuePoints.startSec, 0.96, 20000, 0.5);
+  }
+
+  /** Distorted Runaway vocoder outro */
+  public enterOutro(): void {
+    this.startTrackInternal("runaway", "outro", RUNAWAY_OUTRO_VOCODER_SEC, 0.92, 5600, 0.7);
+  }
+
+  public silenceAll(): void {
+    this.switchToken++;
+    this.mode = "idle";
+    this.activeTrackId = null;
+    this.hasSyncedCurrentPlay = false;
+    this.pauseOthers(null);
+  }
+
+  /** Emotional hold-to-melt low-pass sweep (~420Hz + subtle analog saturation) */
+  public setHoldMuffle(amount: number): void {
+    this.holdMuffle = Math.max(0, Math.min(1, amount));
+    if (!this.ctx || !this.filterNode || !this.shaperWet) return;
+    if (this.mode !== "activeTrack") return;
+
+    const now = this.ctx.currentTime;
+    const targetHz = 20000 * Math.pow(420 / 20000, this.holdMuffle);
+    this.filterNode.frequency.cancelScheduledValues(now);
+    this.filterNode.frequency.setTargetAtTime(targetHz, now, 0.08);
+    this.filterNode.Q.setTargetAtTime(0.7 + this.holdMuffle * 2.2, now, 0.08);
+    this.shaperWet.gain.setTargetAtTime(this.holdMuffle * 0.28, now, 0.08);
+  }
+
+  public setMuted(mute: boolean): void {
+    this.muted = mute;
+    this.metrics.isMuted = mute;
+    if (this.ctx && this.masterGain) {
+      const now = this.ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setTargetAtTime(mute ? 0 : 0.94, now, 0.05);
+    }
+  }
+
+  public toggleMute(): boolean {
+    this.setMuted(!this.muted);
+    return this.muted;
+  }
+
+  public isMuted(): boolean {
+    return this.muted;
+  }
+
+  public getPlayingTrackCount(): number {
+    let count = 0;
+    this.elements.forEach((audio) => {
+      if (!audio.paused) count++;
+    });
+    return count;
+  }
+
+  public getFrameMetrics(): FrameMetrics {
+    const m = this.metrics;
+    m.mode = this.mode;
+    m.activeTrackId = this.activeTrackId;
+    m.isMuted = this.muted;
+
+    const activeEl = this.activeTrackId ? this.elements.get(this.activeTrackId) : null;
+    if (activeEl && !activeEl.paused && activeEl.readyState >= 2) {
+      m.currentTime = activeEl.currentTime || 0;
+      m.isPlaying = true;
+      const rawElapsed = m.currentTime - this.activeCueStart;
+      m.elapsedSinceStart =
+        this.hasSyncedCurrentPlay && rawElapsed >= -0.4
+          ? Math.max(0, rawElapsed)
+          : Math.max(0, (performance.now() - this.trackStartedPerf) * 0.001);
+    } else {
+      m.currentTime = this.activeCueStart;
+      m.elapsedSinceStart = Math.max(0, (performance.now() - this.trackStartedPerf) * 0.001);
+      m.isPlaying = false;
+    }
+
+    if (this.activeTrackId && this.mode === "activeTrack") {
+      const track = getTrackById(this.activeTrackId);
+      const dropWindow = Math.max(0.25, track.cuePoints.dropSec - track.cuePoints.startSec);
+      const prog = m.elapsedSinceStart / dropWindow;
+      m.dropProgress = Math.max(0, Math.min(1, prog));
+      m.hasDropped = m.elapsedSinceStart >= dropWindow;
+    } else {
+      m.dropProgress = 1;
+      m.hasDropped = true;
+    }
+
+    if (!this.analyser || !this.fftData || !m.isPlaying) {
+      m.bass *= 0.9;
+      m.mid *= 0.9;
+      m.treble *= 0.9;
+      m.energy = m.bass * 0.45 + m.mid * 0.35 + m.treble * 0.2;
+      return m;
+    }
+
+    this.analyser.getByteFrequencyData(this.fftData);
+    const data = this.fftData;
+    const len = data.length;
+
+    let b = 0;
+    for (let i = 0; i < 8; i++) b += data[i];
+    let md = 0;
+    for (let i = 8; i < 36; i++) md += data[i];
+    let tr = 0;
+    for (let i = 36; i < len; i++) tr += data[i];
+
+    m.bass = m.bass * 0.5 + Math.min(1, (b / (8 * 255)) * 1.18) * 0.5;
+    m.mid = m.mid * 0.5 + Math.min(1, (md / (28 * 255)) * 1.32) * 0.5;
+    m.treble = m.treble * 0.5 + Math.min(1, (tr / ((len - 36) * 255)) * 1.65) * 0.5;
+    m.energy = m.bass * 0.48 + m.mid * 0.32 + m.treble * 0.2;
+    return m;
+  }
+}
+
+export const audioEngine = new AudioReactiveEngine();
